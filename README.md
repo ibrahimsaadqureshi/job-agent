@@ -131,7 +131,8 @@ exactly as before.
 
 - **Header message:** the date, the counts, one compact line per job scoring 70+ (score,
   linked title, company), and the Sheet link.
-- **Top jobs:** each of the best 3 (`BRIEF_TOP_N`; `0` turns this off) gets its own message
+- **Top jobs:** each of the best 3 (`BRIEF_TOP_N`; `0` turns this off and the header
+  goes back to the full v2 digest) gets its own message
   (title, company, score, salary, "via" the board), with two replies in its thread:
   1. **Brief:** why it fits, the main gap, the 3–6 key requirements marked ✅ met, ◐ partly or
      ✗ not yet with evidence from the profile, and the project to highlight.

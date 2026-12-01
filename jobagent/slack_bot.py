@@ -1,7 +1,8 @@
 """Slack digest through the Job Agent bot (v3): a header message, then a thread per top job.
 
 - Header message: the date, the counts, one compact line per job at the threshold or above,
-  and the Sheet link (slack.build_blocks with compact=True).
+  and the Sheet link (slack.build_blocks with compact=True). With BRIEF_TOP_N=0 no job
+  messages follow, so the header is the full v2 digest instead.
 - Then each of the top BRIEF_TOP_N jobs as its own message (linked title, company, score,
   salary, "via <source>"), with two replies in its thread: the checked brief, and the draft
   note ready to copy.
@@ -127,7 +128,9 @@ class SlackBotNotifier:
         return replies
 
     def send(self, digest: Digest) -> dict[str, str]:
-        self._post(escape(digest_title(digest)), build_blocks(digest, self.labels, compact=True))
+        # With no top jobs (BRIEF_TOP_N=0) nothing else is posted, so the header carries the
+        # full v2 digest (reason, salary, source) instead of one line per job.
+        self._post(escape(digest_title(digest)), build_blocks(digest, self.labels, compact=bool(digest.top)))
         posted: dict[str, str] = {}
         failed = 0
         for c in digest.top:

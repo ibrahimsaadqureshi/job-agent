@@ -102,10 +102,17 @@ def test_missing_brief_or_draft_skips_that_reply():
     assert kinds == [(False, False), (False, False), (True, True), (False, False)]
 
 
-def test_top_n_zero_sends_only_the_header():
+def test_top_n_zero_sends_only_the_header_with_full_job_details():
     session = FakeSession()
     assert notifier(session).send(digest([cand(1, 95)], top_n=0)) == {}
     assert len(session.posts) == 1
+    assert "reason 1" in text_of(session.posts[0])  # the v2 digest, not one-liners
+
+
+def test_header_lists_jobs_in_one_line_when_top_jobs_get_their_own_messages():
+    session = FakeSession()
+    notifier(session).send(digest([cand(1, 95)], top_n=1))
+    assert "reason 1" not in text_of(session.posts[0])
 
 
 def test_empty_day_still_sends_a_header():
