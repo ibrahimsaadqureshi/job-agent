@@ -89,6 +89,28 @@ class Candidate:
         return self.assessment.score if self.assessment else None
 
 
+REQUIREMENT_STATUSES = ("met", "partly", "not_yet")
+
+
+@dataclass(frozen=True)
+class Requirement:
+    """One key requirement of a job, judged against the profile."""
+
+    text: str
+    status: str  # one of REQUIREMENT_STATUSES
+    evidence: str = ""  # a profile line backing a "met" or "partly"; "" for "not_yet"
+
+
+@dataclass(frozen=True)
+class Brief:
+    """The fit brief posted in a top job's Slack thread. Checked against the profile."""
+
+    why: str
+    gap: str
+    requirements: tuple[Requirement, ...]
+    highlight: str = ""  # the profile project to lead with; "" when none checked out
+
+
 # Persisted Sheet layout. Append-only: never reorder, only add new columns at the end.
 SHEET_COLUMNS: tuple[str, ...] = (
     "date",
@@ -104,7 +126,10 @@ SHEET_COLUMNS: tuple[str, ...] = (
     "status",
     "category",
     "id",
+    "slack_ts",  # the job's own Slack message (bot only), so later replies land in its thread
+    "description",  # the job text, cut to DESCRIPTION_MAX, for interview prep later
 )
+DESCRIPTION_MAX = 5000
 
 
 @dataclass(frozen=True)
@@ -124,6 +149,8 @@ class TrackerRow:
     status: str
     category: str
     id: str
+    slack_ts: str = ""
+    description: str = ""
 
     @classmethod
     def from_candidate(cls, c: Candidate, run_date: date) -> TrackerRow:
@@ -143,6 +170,7 @@ class TrackerRow:
             status="new",
             category=c.verdict.category.value if c.verdict.category else "",
             id=c.job.id,
+            description=c.job.description[:DESCRIPTION_MAX],
         )
 
     def as_list(self) -> list[str | int]:
@@ -161,6 +189,8 @@ class TrackerRow:
             self.status,
             self.category,
             self.id,
+            self.slack_ts,
+            self.description,
         ]
 
 
@@ -178,6 +208,7 @@ class RunStats:
     scored: int = 0
     unscored: int = 0
     drafted: int = 0
+    briefed: int = 0
     written: int = 0
 
     @property

@@ -664,3 +664,30 @@ Never paste a key into a chat. Open the file with
     drafted one note. The note cited only resume facts; one mild stretch was "ship in
     TypeScript and Python".
   - 347 tests pass.
+- **2026-12-01: v3 session 1, Slack bot + job briefs (branch `v3-s1-slack-bot`).**
+  - **Built:**
+    - `slack_bot.py`: with `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID` set, the bot posts a
+      header message (date, counts, one line per 70+ job, Sheet link), then each of the top
+      `BRIEF_TOP_N` (default 3, `0` = off) as its own message with two thread replies: the
+      brief and the draft note. Without the bot, the webhook digest is unchanged.
+    - `brief.py` + `prompts/brief.txt`: JSON brief (why, main gap, 3–6 requirements marked
+      met / partly / not yet, project to highlight), validated like the scores. Code check:
+      evidence must mostly match one profile line (or two adjacent), and every number in it
+      must be in the profile; otherwise the requirement becomes "not yet" and the claim is
+      dropped. Budget: +3 Gemini requests a day.
+    - Sheet: `slack_ts` and `description` (5,000 chars) appended to `SHEET_COLUMNS`.
+      `ensure_header` now extends an older header that is an exact prefix (and widens the
+      grid); a v2 header followed by the owner's own columns gets the new columns inserted
+      before them. New `Tracker.mark()` writes `slack_ts` in one RAW batch, after posting.
+    - Failure isolation: a failed brief, job message or reply is logged by error type and
+      skipped; only a failed header fails the send. Rows are appended before posting, so a
+      rerun never posts a job twice.
+    - Secret names added to `.env.example`, `config.py`, `scripts/setup_secrets.sh`
+      (optional there: set when present) and the daily workflow's env.
+  - **Schedule (investigated, nothing changed):** the backup slot really is skipped. On
+    11-27 to 11-30 the first scheduled run fired 10:20–11:31 UTC and ran the pipeline; the
+    second fired 13:39–16:14 UTC and its `run` job was `skipped` (the workflow still shows
+    success). Both slots fire 8–11 hours late. Options for the owner are in the session's
+    report; nothing changes until they choose.
+  - 401 tests pass. Not yet done: the owner's Slack app steps, the live `--dry-run` and a
+    manual Actions run.

@@ -1,19 +1,20 @@
 from datetime import date
 
-from fakes import CapturingNotifier, FakeScorer, FakeSource, MemoryTracker, make_job
+from fakes import CapturingNotifier, FakeBriefer, FakeScorer, FakeSource, MemoryTracker, make_job
 from jobagent.pipeline import RunOptions, run
 
 TODAY = date(2026, 11, 25)
 
 
-def go(sources, *, tracker=None, scorer=None, **opts):
+def go(sources, *, tracker=None, scorer=None, briefer=None, notifier=None, **opts):
     tracker = tracker or MemoryTracker()
-    notifier = CapturingNotifier()
+    notifier = notifier or CapturingNotifier()
     result = run(
         sources=sources,
         tracker=tracker,
         notifier=notifier,
         scorer=scorer,
+        briefer=briefer,
         profile="profile",
         options=RunOptions(**opts),
         today=TODAY,
@@ -133,3 +134,65 @@ def test_digest_contains_only_jobs_at_threshold():
     digest = notifier.digests[0]
     listed = [c.job.id for cands in digest.sections.values() for c in cands]
     assert listed == [hi.id]
+
+
+# --- top jobs: briefs and Slack message markers ----------------------------------------
+
+
+def five_jobs():
+    jobs = [make_job(n) for n in range(1, 6)]
+    scores = {j.id: s for j, s in zip(jobs, (95, 60, 85, 90, 75))}  # 60 is below the threshold
+    return jobs, FakeScorer(scores)
+
+
+def test_the_top_n_jobs_get_briefs_best_first():
+    jobs, scorer = five_jobs()
+    briefer = FakeBriefer()
+    result, _, notifier = go([FakeSource("s", jobs)], scorer=scorer, briefer=briefer, brief_top_n=3)
+    digest = notifier.digests[0]
+    assert [c.job.id for c in digest.top] == [jobs[0].id, jobs[3].id, jobs[2].id]
+    assert briefer.briefed == [c.job.id for c in digest.top]
+    assert set(digest.briefs) == set(briefer.briefed)
+    assert result.stats.briefed == 3
+
+
+def test_a_failing_brief_is_skipped_and_the_digest_still_goes_out():
+    jobs, scorer = five_jobs()
+    briefer = FakeBriefer(fail_ids={jobs[3].id})
+    result, _, notifier = go([FakeSource("s", jobs)], scorer=scorer, briefer=briefer, brief_top_n=3)
+    digest = notifier.digests[0]
+    assert len(digest.top) == 3 and set(digest.briefs) == {jobs[0].id, jobs[2].id}
+    assert result.stats.briefed == 2
+
+
+def test_without_a_briefer_or_with_top_n_zero_nothing_is_briefed():
+    jobs, scorer = five_jobs()
+    _, _, notifier = go([FakeSource("s", jobs)], scorer=scorer, brief_top_n=3)
+    assert len(notifier.digests[0].top) == 3 and notifier.digests[0].briefs == {}
+    briefer = FakeBriefer()
+    _, _, notifier = go([FakeSource("s", jobs)], scorer=FakeScorer(scorer.scores), briefer=briefer, brief_top_n=0)
+    assert notifier.digests[0].top == [] and briefer.briefed == []
+
+
+def test_posted_message_timestamps_are_marked_after_the_rows_are_appended():
+    jobs, scorer = five_jobs()
+    tracker = MemoryTracker()
+    _, tracker, notifier = go([FakeSource("s", jobs)], tracker=tracker, scorer=scorer, brief_top_n=2)
+    posted = {c.job.id: f"{i}.0" for i, c in enumerate(notifier.digests[0].top)}
+    assert tracker.marks == {"slack_ts": posted}
+    assert {r.id for r in tracker.rows} >= set(posted)
+
+
+def test_a_failing_mark_does_not_fail_the_run():
+    class BrokenMark(MemoryTracker):
+        def mark(self, column, values):
+            raise RuntimeError("sheets down")
+
+    jobs, scorer = five_jobs()
+    result, tracker, _ = go([FakeSource("s", jobs)], tracker=BrokenMark(), scorer=scorer, brief_top_n=2)
+    assert result.stats.written == 5
+
+
+def test_nothing_posted_means_nothing_marked():
+    _, tracker, _ = go([], brief_top_n=3)
+    assert tracker.marks == {}

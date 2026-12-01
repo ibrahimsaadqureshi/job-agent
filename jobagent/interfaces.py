@@ -1,4 +1,4 @@
-"""The four seams of the pipeline.
+"""The seams of the pipeline.
 
 Every external system sits behind one of these protocols, so the pipeline can run
 end to end with local stand-ins (dry-run) or fakes (tests), and each piece can be
@@ -12,7 +12,7 @@ from typing import Protocol, runtime_checkable
 
 import requests
 
-from jobagent.models import Candidate, Job, RunStats, TrackerRow
+from jobagent.models import Brief, Candidate, Job, RunStats, TrackerRow
 
 
 @runtime_checkable
@@ -49,6 +49,15 @@ class Scorer(Protocol):
 
 
 @runtime_checkable
+class Briefer(Protocol):
+    """The fit brief for a top job, backed by an LLM and checked against the profile."""
+
+    def brief(self, job: Job, profile: str, reason: str) -> Brief:
+        """Raise when no usable brief came back; the job is then posted without one."""
+        ...
+
+
+@runtime_checkable
 class Tracker(Protocol):
     """The persistent job list (Google Sheet in production)."""
 
@@ -58,6 +67,14 @@ class Tracker(Protocol):
 
     def append(self, rows: list[TrackerRow]) -> None:
         """Append new rows. Never edits existing rows."""
+        ...
+
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        """Set one marker column ({job id: value}) on rows already appended.
+
+        Only marker columns (e.g. `slack_ts`), written after the action they record has
+        succeeded, so a rerun can tell it already happened.
+        """
         ...
 
 
@@ -70,6 +87,10 @@ class Digest:
     stats: RunStats = field(default_factory=RunStats)
     sheet_url: str = ""
     threshold: int = 70
+    # The best few jobs, posted as their own message with a thread (Slack bot only), and
+    # their checked briefs by job id. A top job without a brief is posted without one.
+    top: list[Candidate] = field(default_factory=list)
+    briefs: dict[str, Brief] = field(default_factory=dict)
 
     @property
     def is_empty(self) -> bool:
@@ -80,7 +101,10 @@ class Digest:
 class Notifier(Protocol):
     """Delivers the daily digest (Slack in production)."""
 
-    def send(self, digest: Digest) -> None: ...
+    def send(self, digest: Digest) -> dict[str, str]:
+        """Deliver the digest. Returns {job id: message ts} for each top job posted as its own
+        message (Slack bot only; {} otherwise), so the pipeline can mark them in the Sheet."""
+        ...
 
     def send_failure(self, message: str) -> None:
         """Short failure notice. Must not include job text, profile text or secrets."""

@@ -46,3 +46,10 @@ def test_render_lists_job_reason_link_and_source_errors():
     assert "https://jobs.example.com/1" in text
     assert "Sources with errors: hn" in text
     assert "https://sheet" in text
+
+
+def test_top_holds_the_best_n_eligible_jobs():
+    cands = [cand(n, score) for n, score in enumerate((60, 90, 75, 95), 1)]
+    d = build_digest(cands, RunStats(), run_date="2026-11-25", threshold=70, max_jobs=12, top_n=2)
+    assert [c.score for c in d.top] == [95, 90]
+    assert build_digest(cands, RunStats(), run_date="2026-11-25", threshold=70, max_jobs=12).top == []

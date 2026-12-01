@@ -53,3 +53,17 @@ def test_real_env_wins_over_dotenv(tmp_path, monkeypatch):
 def test_gemini_backup_model_setting(tmp_path, raw, expected):
     s = load_settings(env={"GEMINI_BACKUP_MODEL": raw}, local_config=tmp_path / "x.toml")
     assert s.gemini_backup_model == expected
+
+
+def test_slack_bot_settings_and_brief_flag(tmp_path):
+    s = load_settings(env={}, local_config=tmp_path / "x.toml")
+    assert s.brief_top_n == 3
+    assert not s.slack_bot_ready
+    s = load_settings(
+        env={"SLACK_BOT_TOKEN": " xoxb-1 ", "SLACK_CHANNEL_ID": "C1", "BRIEF_TOP_N": "0"},
+        local_config=tmp_path / "x.toml",
+    )
+    assert s.slack_bot_ready
+    assert s.slack_bot_token == "xoxb-1"
+    assert s.brief_top_n == 0
+    assert load_settings(env={"SLACK_BOT_TOKEN": "xoxb-1"}, local_config=tmp_path / "x.toml").slack_bot_ready is False

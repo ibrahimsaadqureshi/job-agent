@@ -84,6 +84,8 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
           CANDIDATE_PROFILE: ${{ secrets.CANDIDATE_PROFILE }}
           PYTHONUNBUFFERED: "1" # keep printed counts and warnings in order
           LIMIT_INPUT: ${{ inputs.limit }}

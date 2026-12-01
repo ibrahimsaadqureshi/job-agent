@@ -29,7 +29,9 @@ class Settings:
     gemini_api_key: str = ""
     google_service_account_json: str = ""
     sheet_id: str = ""
-    slack_webhook_url: str = ""
+    slack_webhook_url: str = ""  # fallback digest when there's no bot token
+    slack_bot_token: str = ""  # xoxb-… Bot User OAuth Token of the Job Agent Slack app
+    slack_channel_id: str = ""  # the digest channel's id (the bot must be invited to it)
     candidate_profile: str = ""
     github_token: str = ""  # GitHub Models fallback; CI passes the built-in GITHUB_TOKEN
 
@@ -51,10 +53,18 @@ class Settings:
     max_drafts_per_run: int = 12
     description_chars: int = 1000  # description length sent to the scorer
     max_scored_per_run: int = 200  # default --limit: ~32 requests a run, well inside 500 a day
+    # Feature flag: how many top jobs get their own Slack message with a brief and the draft
+    # note in its thread (bot only). One brief request each. 0 turns briefs off.
+    brief_top_n: int = 3
 
     @property
     def sheet_url(self) -> str:
         return f"https://docs.google.com/spreadsheets/d/{self.sheet_id}" if self.sheet_id else ""
+
+    @property
+    def slack_bot_ready(self) -> bool:
+        """The bot posts the digest when both its token and the channel id are set."""
+        return bool(self.slack_bot_token and self.slack_channel_id)
 
     def missing(self, *names: str) -> list[str]:
         """Names of the given settings that are empty, e.g. missing("sheet_id")."""
@@ -107,6 +117,8 @@ def load_settings(
         google_service_account_json=env.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip(),
         sheet_id=env.get("SHEET_ID", "").strip(),
         slack_webhook_url=env.get("SLACK_WEBHOOK_URL", "").strip(),
+        slack_bot_token=env.get("SLACK_BOT_TOKEN", "").strip(),
+        slack_channel_id=env.get("SLACK_CHANNEL_ID", "").strip(),
         candidate_profile=env.get("CANDIDATE_PROFILE", "").strip(),
         github_token=(env.get("GITHUB_MODELS_TOKEN", "") or env.get("GITHUB_TOKEN", "")).strip(),
         resume_path=str(local.get("resume_path", "")).strip(),
@@ -122,4 +134,5 @@ def load_settings(
         max_drafts_per_run=_int(env, "MAX_DRAFTS", 12),
         description_chars=_int(env, "DESCRIPTION_CHARS", 1000),
         max_scored_per_run=_int(env, "MAX_SCORED_PER_RUN", 200),
+        brief_top_n=max(0, _int(env, "BRIEF_TOP_N", 3)),
     )

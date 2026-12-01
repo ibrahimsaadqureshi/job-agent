@@ -91,13 +91,24 @@ def job_text(c: Candidate, labels: dict[str, str]) -> str:
     return "\n".join(parts)
 
 
-def build_blocks(digest: Digest, labels: dict[str, str]) -> list[dict]:
+def job_line(c: Candidate) -> str:
+    """One compact line: score, linked title, company."""
+    j = c.job
+    title = _cut(j.title, 120) or "Untitled role"
+    return f"*{c.score}* · {_link(j.url, title)} · {escape(_cut(j.company, 60)) or 'Unknown company'}"
+
+
+def digest_title(digest: Digest) -> str:
     count = sum(len(v) for v in digest.sections.values())
     if digest.is_empty:
-        title = f"Job digest {digest.run_date}"
-    else:
-        title = f"Job digest {digest.run_date}: {count} new match{'es' if count != 1 else ''}"
-    head: list[dict] = [{"type": "header", "text": {"type": "plain_text", "text": title[:MAX_HEADER]}}]
+        return f"Job digest {digest.run_date}"
+    return f"Job digest {digest.run_date}: {count} new match{'es' if count != 1 else ''}"
+
+
+def build_blocks(digest: Digest, labels: dict[str, str], *, compact: bool = False) -> list[dict]:
+    """The digest as Block Kit. compact=True gives one line per job (the bot's header
+    message, whose top jobs follow as their own messages)."""
+    head: list[dict] = [{"type": "header", "text": {"type": "plain_text", "text": digest_title(digest)[:MAX_HEADER]}}]
 
     body: list[dict] = []
     if digest.is_empty:
@@ -107,7 +118,7 @@ def build_blocks(digest: Digest, labels: dict[str, str]) -> list[dict]:
         for section_title, cands in digest.sections.items():
             body.append({"type": "divider"})
             body.append(_section(f"*{escape(section_title)}* ({len(cands)})"))
-            body.extend(_section(job_text(c, labels)) for c in cands)
+            body.extend(_section(job_line(c) if compact else job_text(c, labels)) for c in cands)
 
     foot: list[dict] = []
     notes = []
@@ -157,10 +168,11 @@ class SlackNotifier:
             status = f"HTTP {resp.status_code}" + (f" {detail}" if detail else "")
             raise SlackError(f"Slack rejected the message ({status}).")
 
-    def send(self, digest: Digest) -> None:
+    def send(self, digest: Digest) -> dict[str, str]:
         payload = build_payload(digest, self.labels)
         self._send(payload)
         log.info("slack: digest sent (%d blocks)", len(payload["blocks"]))
+        return {}  # a webhook can't start threads, so top jobs stay in the one message
 
     def send_failure(self, message: str) -> None:
         text = (

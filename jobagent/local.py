@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
+from jobagent.brief import render as render_brief
 from jobagent.digest import render_text
 from jobagent.interfaces import Digest
 from jobagent.models import SHEET_COLUMNS, TrackerRow
@@ -48,15 +49,27 @@ class LocalTracker:
         self.seen_path.write_text(json.dumps(sorted(seen), indent=0), encoding="utf-8")
         self.out(f"[local] appended {len(rows)} row(s) to {self.rows_path}")
 
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        # Local runs post nothing to Slack, so there's no marker worth keeping.
+        if values:
+            self.out(f"[{'local' if self.persist else 'dry-run'}] would mark {column} on {len(values)} row(s)")
+
 
 class ConsoleNotifier:
     def __init__(self, out: Callable[[str], None] = print):
         self.out = out
 
-    def send(self, digest: Digest) -> None:
+    def send(self, digest: Digest) -> dict[str, str]:
         self.out("-" * 60)
         self.out(render_text(digest))
+        for c in digest.top:
+            brief = digest.briefs.get(c.job.id)
+            if brief:
+                self.out("")
+                self.out(f"Brief for {c.job.company} / {c.job.title} ({c.score}):")
+                self.out(render_brief(brief))
         self.out("-" * 60)
+        return {}  # nothing was posted
 
     def send_failure(self, message: str) -> None:
         self.out(f"[failure notice] {message}")

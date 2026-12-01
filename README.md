@@ -5,8 +5,9 @@
 
 A free daily pipeline that finds remote tech jobs open to candidates in **Pakistan**, scores
 them against a resume with a free LLM, drafts short application notes, tracks everything in
-a Google Sheet and sends one Slack digest every morning. A human reads every job and applies
-by hand. There is no auto-apply.
+a Google Sheet and sends one Slack digest every morning. The best three jobs also arrive as
+their own Slack threads, with a fit brief and the draft note. A human reads every job and
+applies by hand. There is no auto-apply.
 
 It runs on GitHub Actions every morning (07:17 Pakistan time, with a 09:47 backup), needs no server, and costs nothing: every
 service it uses is on a free tier with no billing attached.
@@ -54,6 +55,8 @@ flowchart TD
 4. **Score** each new job with an LLM against a contact-stripped profile, then **draft** a
    note for the good ones.
 5. **Track** every scored job as a new row in the Sheet, and **send** one digest to Slack.
+6. **Brief** the top 3 (`BRIEF_TOP_N`) and post each as its own Slack thread (bot only, see
+   below). The message's timestamp goes in the Sheet's `slack_ts` column.
 
 ## Sources and attribution
 
@@ -120,6 +123,33 @@ a table of real-world cases in the tests.
   During the build, every skill and project cited in the live test drafts was checked against
   the profile.
 
+## Slack bot and job briefs
+
+With `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID` set, the digest is posted by the **Job Agent**
+Slack bot (`chat.postMessage`) instead of the webhook. Without them, the webhook digest works
+exactly as before.
+
+- **Header message:** the date, the counts, one compact line per job scoring 70+ (score,
+  linked title, company), and the Sheet link.
+- **Top jobs:** each of the best 3 (`BRIEF_TOP_N`; `0` turns this off and the header
+  goes back to the full v2 digest) gets its own message
+  (title, company, score, salary, "via" the board), with two replies in its thread:
+  1. **Brief:** why it fits, the main gap, the 3–6 key requirements marked ✅ met, ◐ partly or
+     ✗ not yet with evidence from the profile, and the project to highlight.
+  2. **Draft note**, ready to copy.
+- **Honesty check in code:** the brief prompt (`prompts/brief.txt`) returns JSON that is
+  validated like the scores. Every ✅ or ◐ must carry evidence whose words mostly appear in
+  one profile line (or two adjacent ones), and every number in it must appear in the
+  profile. Anything else becomes ✗ and its claim is dropped. An invented highlight is dropped.
+- **Cost:** one Gemini request per top job, about +3 a day.
+- **Failure isolation:** a failed brief or thread reply is logged by error type and skipped;
+  the header and the other jobs still go out. Rows are written before posting, so a rerun
+  never posts the same job twice. `slack_ts` is written only after its message was posted.
+- **Sheet:** two columns were added at the end, `slack_ts` and `description` (the job text,
+  up to 5,000 characters, for interview prep later). An older Sheet gets them added to its
+  header automatically; if you added columns of your own after `id`, the two new columns are
+  inserted before yours and yours move right.
+
 ## Privacy and secrets
 
 The repo and its Actions logs are public, so the design assumes everything printed is read
@@ -135,10 +165,11 @@ by strangers.
   stripped **before** any text reaches an LLM; the free Gemini tier may use inputs to improve
   Google's products, so only skills, experience and public job text are sent.
 - **Sheet writes are `RAW`.** A job title starting with `=` stays text and can't run as a
-  formula. The pipeline only appends rows: it never edits existing ones, so a human's
-  `status` edits are safe.
-- **Slack:** job text is escaped, non-http links are dropped, and the webhook is called
-  without urllib3's retry adapter, whose warnings would print the URL path (the secret).
+  formula. The pipeline appends rows, and the only existing cells it writes are the marker
+  `slack_ts` of rows it just appended, so a human's `status` edits are safe.
+- **Slack:** job text and brief text are escaped, non-http links are dropped, and the webhook
+  is called without urllib3's retry adapter, whose warnings would print the URL path (the
+  secret). The bot token and channel id never appear in logs or error messages.
 - **Least-privilege workflows:** the daily run has only `contents: read`; only the
   keepalive has `actions: write`.
 
@@ -161,14 +192,17 @@ survive new clones and can't be committed by accident.
    - `GOOGLE_SERVICE_ACCOUNT_JSON`: a Google Cloud service account with the Sheets API
      enabled; paste its JSON key as one line.
    - `SHEET_ID`: a blank Google Sheet shared (Editor) with the service account's email.
-   - `SLACK_WEBHOOK_URL`: a Slack app with an incoming webhook to a `#jobs` channel.
+   - `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID`: the Job Agent Slack app (made from the
+     manifest in [ROADMAP.md](ROADMAP.md) section 1), invited to the digest channel.
+   - `SLACK_WEBHOOK_URL`: a Slack app with an incoming webhook to a `#jobs` channel (the
+     fallback when there's no bot token).
 3. **Format the Sheet once:** `python -m jobagent setup-sheet` (bold frozen header, hidden
    `id`, score colours, a `status` dropdown, a filter). Safe to re-run.
 4. **Try it locally:** `python -m jobagent run --dry-run --limit 5`.
 5. **Copy the secrets to GitHub (Step D):** `bash scripts/setup_secrets.sh`. It reads the
    `.env` file and the stripped profile and sets each Actions secret with `gh secret set`,
-   feeding values on stdin. It prints only `set NAME` and refuses to run if any value is
-   empty.
+   feeding values on stdin. It prints only `set NAME` and refuses to run if any required
+   value is empty. The Slack bot's two values are optional: set when present, else skipped.
 
 Section 6 of [PLAN.md](PLAN.md) has the click-by-click version of step 2.
 
@@ -216,7 +250,7 @@ message is sent with the counts, so silence always means something broke.
 .venv/bin/python -m pytest
 ```
 
-340 tests, with **no network**: every outside service (boards, LLMs, Sheets, Slack) sits
+401 tests, with **no network**: every outside service (boards, LLMs, Sheets, Slack) sits
 behind a small interface with an in-memory fake in `tests/fakes.py`. Parsers run against
 trimmed real responses saved from each board. The location rules are checked against a
 table of real location strings, and the LLM validator against real malformed outputs.
@@ -226,16 +260,18 @@ table of real location strings, and the LLM validator against real malformed out
 ```
 jobagent/
   cli.py          commands and run modes
-  pipeline.py     fetch -> filter -> dedupe -> score -> draft -> track -> digest
+  pipeline.py     fetch -> filter -> dedupe -> score -> draft -> track -> brief -> digest
   sources/        one module per board: a pure parse() plus a thin fetch()
   filters.py      category, location, seniority and work-authorization rules
   dedupe.py       canonical URLs and company/title fingerprints
   scorer.py       batching, validation, caps, drafts
   llm/            Gemini, GitHub Models and Ollama providers + the fallback chain
-  prompts/        score.txt, draft.txt
+  brief.py        job briefs and the evidence check against the profile
+  prompts/        score.txt, draft.txt, brief.txt
   profile.py      resume text extraction and contact stripping
   sheet.py        Google Sheet tracker and setup-sheet
-  slack.py        Block Kit digest and failure notice
+  slack.py        Block Kit digest and failure notice (webhook), escaping and limits
+  slack_bot.py    the bot: header message, then a thread per top job
   config.py       every setting in one place
 tests/            pytest suites, fixtures and fakes
 ```

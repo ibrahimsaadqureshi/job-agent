@@ -6,12 +6,14 @@
 # Reads ~/.config/job-agent/.env (outside the repo) and the contact-stripped profile from
 # `python -m jobagent profile`, then sets each secret with `gh secret set`, feeding the value
 # on stdin. Values never appear on screen, in shell history or in command arguments: the
-# script prints only "set NAME". It sets nothing if any value is empty.
+# script prints only "set NAME". It sets nothing if any required value is empty. Optional
+# values (the Slack bot) are set when present and skipped when empty.
 set -euo pipefail
 
 REPO="ibrahimsaadqureshi/job-agent"
 ENV_FILE="${JOBAGENT_HOME:-$HOME/.config/job-agent}/.env"
 FROM_ENV=(GEMINI_API_KEY GOOGLE_SERVICE_ACCOUNT_JSON SHEET_ID SLACK_WEBHOOK_URL)
+OPTIONAL=(SLACK_BOT_TOKEN SLACK_CHANNEL_ID)
 
 cd "$(dirname "$0")/.."
 if [ -x .venv/bin/python ]; then PY=.venv/bin/python; else PY=python3; fi
@@ -51,5 +53,14 @@ for i in "${!NAMES[@]}"; do
   printf '%s' "${VALUES[$i]}" | gh secret set "${NAMES[$i]}" --repo "$REPO" >/dev/null
   echo "set ${NAMES[$i]}"
 done
-unset VALUES
+for name in "${OPTIONAL[@]}"; do
+  value="$(read_env_value "$name")"
+  if [ -n "$value" ]; then
+    printf '%s' "$value" | gh secret set "$name" --repo "$REPO" >/dev/null
+    echo "set $name"
+  else
+    echo "skipped $name (empty in $ENV_FILE)"
+  fi
+done
+unset VALUES value
 echo "Done. Check the names (never the values) with: gh secret list --repo $REPO"

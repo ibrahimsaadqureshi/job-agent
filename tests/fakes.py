@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from jobagent.interfaces import Digest
-from jobagent.models import Job, TrackerRow
+from jobagent.models import Brief, Job, Requirement, TrackerRow
 
 
 def make_job(n: int = 1, *, source: str = "fake", day: int = 1, **overrides) -> Job:
@@ -60,10 +60,25 @@ class FakeScorer:
         return f"draft for {job.title}"
 
 
+class FakeBriefer:
+    """A fixed brief per job; ids in fail_ids raise."""
+
+    def __init__(self, *, fail_ids=()):
+        self.fail_ids = set(fail_ids)
+        self.briefed: list[str] = []
+
+    def brief(self, job, profile, reason):
+        if job.id in self.fail_ids:
+            raise RuntimeError("brief failed")
+        self.briefed.append(job.id)
+        return Brief(why=f"fits {job.title}", gap="no Go", requirements=(Requirement("TypeScript", "met", "built it"),))
+
+
 class MemoryTracker:
     def __init__(self, seen: set[str] | None = None):
         self.seen = set(seen or ())
         self.rows: list[TrackerRow] = []
+        self.marks: dict[str, dict[str, str]] = {}  # column -> {job id: value}
 
     def seen_ids(self) -> set[str]:
         return set(self.seen)
@@ -72,14 +87,19 @@ class MemoryTracker:
         self.rows.extend(rows)
         self.seen |= {r.id for r in rows}
 
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        self.marks.setdefault(column, {}).update(values)
+
 
 class CapturingNotifier:
     def __init__(self):
         self.digests: list[Digest] = []
         self.failures: list[str] = []
 
-    def send(self, digest: Digest) -> None:
+    def send(self, digest: Digest) -> dict[str, str]:
+        """Like the bot: each top job counts as posted, with a fake message ts."""
         self.digests.append(digest)
+        return {c.job.id: f"{i}.0" for i, c in enumerate(digest.top)}
 
     def send_failure(self, message: str) -> None:
         self.failures.append(message)

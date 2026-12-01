@@ -1,4 +1,4 @@
-"""The daily run: fetch -> filter -> dedupe -> score -> draft -> track -> digest.
+"""The daily run: fetch -> filter -> dedupe -> score -> draft -> track -> brief -> digest.
 
 Pure orchestration. Every external system arrives as an argument (see interfaces.py),
 so this module is tested with fakes and never touches the network itself except
@@ -19,7 +19,7 @@ import requests
 
 from jobagent import dedupe, filters
 from jobagent.digest import build_digest
-from jobagent.interfaces import Notifier, Scorer, Source, Tracker
+from jobagent.interfaces import Briefer, Notifier, Scorer, Source, Tracker
 from jobagent.models import Assessment, Candidate, Job, RunStats, TrackerRow, Verdict
 from jobagent.net import make_session
 
@@ -36,6 +36,7 @@ class RunOptions:
     # Also track jobs that got no score. Only `--local --no-llm` sets this, so cross-run
     # dedupe can be checked without an LLM; real runs leave unscored jobs for a retry.
     track_unscored: bool = False
+    brief_top_n: int = 0  # best jobs posted as their own Slack thread (bot only)
 
 
 @dataclass
@@ -76,6 +77,7 @@ def run(
     options: RunOptions,
     today: date | None = None,
     session: requests.Session | None = None,
+    briefer: Briefer | None = None,
 ) -> RunResult:
     stats = RunStats()
     today = today or datetime.now(timezone.utc).date()
@@ -161,11 +163,29 @@ def run(
         threshold=options.threshold,
         max_jobs=options.digest_max_jobs,
         sheet_url=options.sheet_url,
+        top_n=options.brief_top_n,
     )
-    notifier.send(digest)
+
+    # 8. Briefs for the top jobs. A failed brief is skipped; the job is posted without one.
+    if briefer is not None:
+        for c in digest.top:
+            try:
+                digest.briefs[c.job.id] = briefer.brief(c.job, profile, c.assessment.reason if c.assessment else "")
+            except Exception as exc:
+                log.warning("brief failed: %s", type(exc).__name__)
+    stats.briefed = len(digest.briefs)
+
+    # 9. Send, then mark the posted job messages so later replies can find their thread.
+    #    The rows were appended first, so a rerun never posts the same job again.
+    posted = notifier.send(digest) or {}
+    if posted:
+        try:
+            tracker.mark("slack_ts", posted)
+        except Exception as exc:
+            log.warning("could not record %d slack_ts values: %s", len(posted), type(exc).__name__)
 
     log.info(
-        "run done: fetched=%d kept=%d dup=%d seen=%d new=%d scored=%d drafted=%d written=%d",
+        "run done: fetched=%d kept=%d dup=%d seen=%d new=%d scored=%d drafted=%d briefed=%d written=%d",
         stats.total_fetched,
         stats.kept,
         stats.duplicates_in_run,
@@ -173,6 +193,7 @@ def run(
         stats.new,
         stats.scored,
         stats.drafted,
+        stats.briefed,
         stats.written,
     )
     return RunResult(stats=stats, candidates=candidates)
