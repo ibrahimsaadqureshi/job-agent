@@ -4,8 +4,9 @@
   never from a file on disk.
 - Everything lives in one tab, `Jobs`, laid out as models.SHEET_COLUMNS. The tab and its
   header row are created on first use. An older header (the start of the current one) gets
-  the new column names added at its end. Any other mismatch stops the run, so rows are
-  never written under the wrong columns.
+  the new column names added at its end, or inserted before the owner's own columns if it
+  has any. Any other mismatch stops the run, so rows are never written under the wrong
+  columns.
 - Rows are only ever appended, with value_input_option="RAW": job text is untrusted, and RAW
   keeps a title like "=IMPORTXML(...)" as plain text instead of running it as a formula.
   Existing rows are only touched by `mark`, which writes one marker column (e.g. `slack_ts`)
@@ -127,7 +128,10 @@ def ensure_header(worksheet) -> None:
 
     Extra columns the owner adds to the right of the known ones are allowed: appended rows
     still line up, because they start at column A. An older header (an exact start of the
-    current one, nothing after it) gets the missing column names added at its end.
+    current one, nothing after it) gets the missing column names added at its end. An older
+    header that holds at least the v2 columns and then the owner's own columns gets the
+    missing columns inserted between the two, so the owner's columns (and their cells) move
+    right instead of being written over.
     """
     header = [str(v).strip() for v in worksheet.row_values(1)]
     while header and not header[-1]:
@@ -149,11 +153,25 @@ def ensure_header(worksheet) -> None:
         )
         log.info("sheet: added %d new columns to the header", len(expected) - len(header))
         return
+    known = _matching_prefix(header, expected)
+    missing = expected[known:]
+    if known >= ID_COL and not set(missing) & set(header[known:]):
+        worksheet.insert_cols([[name] for name in missing], col=known + 1, value_input_option="RAW")
+        log.info("sheet: inserted %d new columns before the owner's own columns", len(missing))
+        return
     raise SheetError(
         f"The {TAB_NAME} tab's first row doesn't match the expected columns "
         f"({' | '.join(expected)}). Nothing was written. Fix the header row (columns you "
         f"added yourself must come after these), or rename the tab so a fresh one is created."
     )
+
+
+def _matching_prefix(header: list[str], expected: list[str]) -> int:
+    """How many leading names of `header` equal the start of `expected`."""
+    n = 0
+    while n < min(len(header), len(expected)) and header[n] == expected[n]:
+        n += 1
+    return n
 
 
 def _ensure_width(worksheet, ncols: int) -> None:

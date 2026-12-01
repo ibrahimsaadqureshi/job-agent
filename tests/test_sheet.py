@@ -20,9 +20,18 @@ class FakeWorksheet:
         self.append_calls: list[dict] = []
         self.update_calls: list[dict] = []
         self.batch_calls: list[dict] = []
+        self.insert_calls: list[dict] = []
 
     def add_cols(self, n):
         self.col_count += n
+
+    def insert_cols(self, values, col=1, value_input_option=None, inherit_from_before=False):
+        """Insert whole columns at `col` (1-based), shifting later cells right."""
+        self.insert_calls.append({"col": col, "n": len(values), "value_input_option": value_input_option})
+        self.col_count += len(values)
+        for r, cells in enumerate(self.rows):
+            new = [column[r] if r < len(column) else "" for column in values]
+            cells[col - 1 : col - 1] = new if len(cells) >= col - 1 else []
 
     def _set(self, row, col, value):
         assert col <= self.col_count, "write outside the grid"
@@ -152,11 +161,32 @@ def test_an_older_header_gets_the_new_columns_added_at_its_end():
     assert len(ws.append_calls) == 1
 
 
-def test_an_older_header_followed_by_own_columns_stops():
-    ws = FakeWorksheet(rows=[OLD_V2_HEADER + ["my notes"]])
+def test_an_older_header_followed_by_own_columns_gets_the_new_columns_before_them():
+    old = row(1).as_list()[:13] + ["my note on job 1"]
+    ws = FakeWorksheet(rows=[OLD_V2_HEADER + ["my notes"], old], col_count=14)
+    t = tracker_for(FakeSpreadsheet([ws]))
+    t.append([row(2)])
+    assert ws.rows[0] == list(SHEET_COLUMNS) + ["my notes"]
+    assert ws.insert_calls == [{"col": 14, "n": 2, "value_input_option": "RAW"}]
+    assert ws.rows[1][12] == row(1).id and ws.rows[1][15] == "my note on job 1"  # moved right
+    assert ws.update_calls == []
+    assert len(ws.append_calls) == 1
+    t.mark("slack_ts", {row(1).id: "123.456"})
+    assert ws.rows[1][13] == "123.456" and ws.rows[1][15] == "my note on job 1"
+
+
+def test_an_older_header_with_own_columns_holding_a_new_name_stops():
+    ws = FakeWorksheet(rows=[OLD_V2_HEADER + ["my notes", "slack_ts"]])
     with pytest.raises(SheetError, match="after these"):
         tracker_for(FakeSpreadsheet([ws])).append([row(1)])
-    assert ws.append_calls == [] and ws.update_calls == []
+    assert ws.append_calls == [] and ws.update_calls == [] and ws.insert_calls == []
+
+
+def test_a_short_header_followed_by_own_columns_stops():
+    ws = FakeWorksheet(rows=[["date", "source", "my notes"]])
+    with pytest.raises(SheetError, match="after these"):
+        tracker_for(FakeSpreadsheet([ws])).append([row(1)])
+    assert ws.append_calls == [] and ws.insert_calls == []
 
 
 def test_col_letter():

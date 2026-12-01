@@ -677,7 +677,8 @@ Never paste a key into a chat. Open the file with
       dropped. Budget: +3 Gemini requests a day.
     - Sheet: `slack_ts` and `description` (5,000 chars) appended to `SHEET_COLUMNS`.
       `ensure_header` now extends an older header that is an exact prefix (and widens the
-      grid). New `Tracker.mark()` writes `slack_ts` in one RAW batch, after posting.
+      grid); a v2 header followed by the owner's own columns gets the new columns inserted
+      before them. New `Tracker.mark()` writes `slack_ts` in one RAW batch, after posting.
     - Failure isolation: a failed brief, job message or reply is logged by error type and
       skipped; only a failed header fails the send. Rows are appended before posting, so a
       rerun never posts a job twice.

@@ -146,7 +146,8 @@ exactly as before.
   never posts the same job twice. `slack_ts` is written only after its message was posted.
 - **Sheet:** two columns were added at the end, `slack_ts` and `description` (the job text,
   up to 5,000 characters, for interview prep later). An older Sheet gets them added to its
-  header automatically.
+  header automatically; if you added columns of your own after `id`, the two new columns are
+  inserted before yours and yours move right.
 
 ## Privacy and secrets
 
