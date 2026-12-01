@@ -185,7 +185,7 @@ Aim to finish under **~180k**, which leaves room to fix test failures.
 
 ---
 
-## 1. Slack bot + job briefs  ☐
+## 1. Slack bot + job briefs  ☑
 
 **Why:** the incoming webhook can only post. A bot token can post threads, upload files and
 read reactions, and everything after this session needs that.
