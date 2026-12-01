@@ -48,6 +48,11 @@ class LocalTracker:
         self.seen_path.write_text(json.dumps(sorted(seen), indent=0), encoding="utf-8")
         self.out(f"[local] appended {len(rows)} row(s) to {self.rows_path}")
 
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        # Local runs post nothing to Slack, so there's no marker worth keeping.
+        if values:
+            self.out(f"[{'local' if self.persist else 'dry-run'}] would mark {column} on {len(values)} row(s)")
+
 
 class ConsoleNotifier:
     def __init__(self, out: Callable[[str], None] = print):

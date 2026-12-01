@@ -60,6 +60,14 @@ class Tracker(Protocol):
         """Append new rows. Never edits existing rows."""
         ...
 
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        """Set one marker column ({job id: value}) on rows already appended.
+
+        Only marker columns (e.g. `slack_ts`), written after the action they record has
+        succeeded, so a rerun can tell it already happened.
+        """
+        ...
+
 
 @dataclass
 class Digest:

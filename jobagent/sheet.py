@@ -3,11 +3,14 @@
 - Auth comes from the service-account JSON string itself (GOOGLE_SERVICE_ACCOUNT_JSON),
   never from a file on disk.
 - Everything lives in one tab, `Jobs`, laid out as models.SHEET_COLUMNS. The tab and its
-  header row are created on first use. A header that doesn't match stops the run, so rows
-  are never written under the wrong columns.
+  header row are created on first use. An older header (the start of the current one) gets
+  the new column names added at its end. Any other mismatch stops the run, so rows are
+  never written under the wrong columns.
 - Rows are only ever appended, with value_input_option="RAW": job text is untrusted, and RAW
   keeps a title like "=IMPORTXML(...)" as plain text instead of running it as a formula.
-  Existing rows are never touched, so the owner's hand edits to `status` are safe.
+  Existing rows are only touched by `mark`, which writes one marker column (e.g. `slack_ts`)
+  for given job ids after the action it records succeeded, so the owner's hand edits to
+  `status` are safe.
 - `setup_sheet` applies the one-time look (frozen bold header, widths, wrap, hidden id,
   score colours, status dropdown, filter). It is safe to run again.
 
@@ -46,6 +49,8 @@ COLUMN_WIDTHS: dict[str, int] = {
     "status": 110,
     "category": 100,
     "id": 130,
+    "slack_ts": 110,
+    "description": 300,
 }
 WRAP_COLUMNS = ("reason", "draft note")
 
@@ -108,24 +113,54 @@ def get_or_create_tab(spreadsheet):
         return spreadsheet.add_worksheet(title=TAB_NAME, rows=1000, cols=len(SHEET_COLUMNS), index=0)
 
 
+def col_letter(n: int) -> str:
+    """1 -> A, 26 -> Z, 27 -> AA."""
+    letters = ""
+    while n:
+        n, rem = divmod(n - 1, 26)
+        letters = chr(65 + rem) + letters
+    return letters
+
+
 def ensure_header(worksheet) -> None:
-    """Write the header to an empty tab; stop if an existing header doesn't match.
+    """Write the header to an empty tab, extend an older one, stop on anything else.
 
     Extra columns the owner adds to the right of the known ones are allowed: appended rows
-    still line up, because they start at column A.
+    still line up, because they start at column A. An older header (an exact start of the
+    current one, nothing after it) gets the missing column names added at its end.
     """
     header = [str(v).strip() for v in worksheet.row_values(1)]
-    if not any(header):
-        worksheet.update(values=[list(SHEET_COLUMNS)], range_name="A1", value_input_option="RAW")
+    while header and not header[-1]:
+        header.pop()
+    expected = list(SHEET_COLUMNS)
+    if not header:
+        _ensure_width(worksheet, len(expected))
+        worksheet.update(values=[expected], range_name="A1", value_input_option="RAW")
         log.info("sheet: wrote the header row")
         return
-    expected = list(SHEET_COLUMNS)
-    if header[: len(expected)] != expected:
-        raise SheetError(
-            f"The {TAB_NAME} tab's first row doesn't match the expected columns "
-            f"({' | '.join(expected)}). Nothing was written. Fix the header row, or rename "
-            f"the tab so a fresh one is created."
+    if header[: len(expected)] == expected:
+        return
+    if header == expected[: len(header)]:
+        _ensure_width(worksheet, len(expected))
+        worksheet.update(
+            values=[expected[len(header) :]],
+            range_name=f"{col_letter(len(header) + 1)}1",
+            value_input_option="RAW",
         )
+        log.info("sheet: added %d new columns to the header", len(expected) - len(header))
+        return
+    raise SheetError(
+        f"The {TAB_NAME} tab's first row doesn't match the expected columns "
+        f"({' | '.join(expected)}). Nothing was written. Fix the header row (columns you "
+        f"added yourself must come after these), or rename the tab so a fresh one is created."
+    )
+
+
+def _ensure_width(worksheet, ncols: int) -> None:
+    """Grow the grid so every known column fits (v2 made its tab exactly 13 columns wide)."""
+    have = getattr(worksheet, "col_count", ncols)
+    if have < ncols:
+        worksheet.add_cols(ncols - have)
 
 
 # --- Tracker -------------------------------------------------------------------------
@@ -166,6 +201,21 @@ class SheetTracker:
             table_range="A1",
         )
         log.info("sheet: appended %d rows", len(rows))
+
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        """Write one marker column for rows already appended, found by job id. One batch."""
+        if not values:
+            return
+        ws = self.worksheet()
+        letter = col_letter(SHEET_COLUMNS.index(column) + 1)
+        updates = [
+            {"range": f"{letter}{n}", "values": [[values[key]]]}
+            for n, key in enumerate((str(v or "").strip() for v in ws.col_values(ID_COL)), 1)
+            if n > 1 and key in values
+        ]
+        if updates:
+            ws.batch_update(updates, value_input_option="RAW")
+        log.info("sheet: marked %s on %d of %d rows", column, len(updates), len(values))
 
 
 # --- One-time setup ------------------------------------------------------------------

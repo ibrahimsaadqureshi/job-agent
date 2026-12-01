@@ -104,7 +104,10 @@ SHEET_COLUMNS: tuple[str, ...] = (
     "status",
     "category",
     "id",
+    "slack_ts",  # the job's own Slack message (bot only), so later replies land in its thread
+    "description",  # the job text, cut to DESCRIPTION_MAX, for interview prep later
 )
+DESCRIPTION_MAX = 5000
 
 
 @dataclass(frozen=True)
@@ -124,6 +127,8 @@ class TrackerRow:
     status: str
     category: str
     id: str
+    slack_ts: str = ""
+    description: str = ""
 
     @classmethod
     def from_candidate(cls, c: Candidate, run_date: date) -> TrackerRow:
@@ -143,6 +148,7 @@ class TrackerRow:
             status="new",
             category=c.verdict.category.value if c.verdict.category else "",
             id=c.job.id,
+            description=c.job.description[:DESCRIPTION_MAX],
         )
 
     def as_list(self) -> list[str | int]:
@@ -161,6 +167,8 @@ class TrackerRow:
             self.status,
             self.category,
             self.id,
+            self.slack_ts,
+            self.description,
         ]
 
 

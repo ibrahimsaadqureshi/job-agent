@@ -64,6 +64,7 @@ class MemoryTracker:
     def __init__(self, seen: set[str] | None = None):
         self.seen = set(seen or ())
         self.rows: list[TrackerRow] = []
+        self.marks: dict[str, dict[str, str]] = {}  # column -> {job id: value}
 
     def seen_ids(self) -> set[str]:
         return set(self.seen)
@@ -71,6 +72,9 @@ class MemoryTracker:
     def append(self, rows: list[TrackerRow]) -> None:
         self.rows.extend(rows)
         self.seen |= {r.id for r in rows}
+
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        self.marks.setdefault(column, {}).update(values)
 
 
 class CapturingNotifier:

@@ -12,12 +12,32 @@ from jobagent.sheet import SheetError, SheetTracker
 class FakeWorksheet:
     """Just enough of gspread.Worksheet: a grid of rows, starting at A1."""
 
-    def __init__(self, title="Jobs", rows=None, ws_id=111):
+    def __init__(self, title="Jobs", rows=None, ws_id=111, col_count=26):
         self.title = title
         self.id = ws_id
+        self.col_count = col_count
         self.rows: list[list] = [list(r) for r in (rows or [])]
         self.append_calls: list[dict] = []
         self.update_calls: list[dict] = []
+        self.batch_calls: list[dict] = []
+
+    def add_cols(self, n):
+        self.col_count += n
+
+    def _set(self, row, col, value):
+        assert col <= self.col_count, "write outside the grid"
+        while len(self.rows) < row:
+            self.rows.append([])
+        cells = self.rows[row - 1]
+        cells.extend([""] * (col - len(cells)))
+        cells[col - 1] = value
+
+    def batch_update(self, data, value_input_option=None):
+        self.batch_calls.append({"n": len(data), "value_input_option": value_input_option})
+        for item in data:
+            letters = "".join(ch for ch in item["range"] if ch.isalpha())
+            col = sum((ord(ch) - 64) * 26**i for i, ch in enumerate(reversed(letters)))
+            self._set(int(item["range"][len(letters):]), col, item["values"][0][0])
 
     def row_values(self, n):
         return list(self.rows[n - 1]) if len(self.rows) >= n else []
@@ -26,12 +46,11 @@ class FakeWorksheet:
         return [r[n - 1] if len(r) >= n else None for r in self.rows]
 
     def update(self, values, range_name=None, value_input_option=None, **kw):
-        assert range_name == "A1"
-        self.update_calls.append({"values": values, "value_input_option": value_input_option})
-        if self.rows:
-            self.rows[0] = list(values[0])
-        else:
-            self.rows.append(list(values[0]))
+        assert range_name.endswith("1") and range_name[:-1].isalpha()  # header row only
+        self.update_calls.append({"values": values, "range": range_name, "value_input_option": value_input_option})
+        start = sum((ord(ch) - 64) * 26**i for i, ch in enumerate(reversed(range_name[:-1])))
+        for offset, value in enumerate(values[0]):
+            self._set(1, start + offset, value)
 
     def append_rows(self, values, value_input_option=None, insert_data_option=None, table_range=None):
         self.append_calls.append(
@@ -116,6 +135,59 @@ def test_extra_columns_after_the_known_ones_are_allowed():
     t = tracker_for(FakeSpreadsheet([ws]))
     t.append([row(1)])
     assert len(ws.append_calls) == 1
+
+
+OLD_V2_HEADER = list(SHEET_COLUMNS[:13])
+
+
+def test_an_older_header_gets_the_new_columns_added_at_its_end():
+    ws = FakeWorksheet(rows=[OLD_V2_HEADER, row(1).as_list()[:13]], col_count=13)
+    t = tracker_for(FakeSpreadsheet([ws]))
+    t.append([row(2)])
+    assert ws.rows[0] == list(SHEET_COLUMNS)
+    assert ws.update_calls[0]["range"] == "N1"
+    assert ws.update_calls[0]["value_input_option"] == "RAW"
+    assert ws.col_count == len(SHEET_COLUMNS)
+    assert ws.rows[1][12] == row(1).id  # old rows untouched
+    assert len(ws.append_calls) == 1
+
+
+def test_an_older_header_followed_by_own_columns_stops():
+    ws = FakeWorksheet(rows=[OLD_V2_HEADER + ["my notes"]])
+    with pytest.raises(SheetError, match="after these"):
+        tracker_for(FakeSpreadsheet([ws])).append([row(1)])
+    assert ws.append_calls == [] and ws.update_calls == []
+
+
+def test_col_letter():
+    assert [sheet.col_letter(n) for n in (1, 14, 26, 27, 52)] == ["A", "N", "Z", "AA", "AZ"]
+
+
+# --- marker columns ------------------------------------------------------------------
+
+
+def test_mark_writes_one_raw_batch_for_known_ids_only():
+    r1, r2, r3 = row(1), row(2), row(3)
+    ws = FakeWorksheet(rows=[list(SHEET_COLUMNS), r1.as_list(), r2.as_list(), r3.as_list()])
+    t = tracker_for(FakeSpreadsheet([ws]))
+    t.mark("slack_ts", {r1.id: "111.1", r3.id: "333.3", "unknown": "9"})
+    ts = SHEET_COLUMNS.index("slack_ts")
+    assert [r[ts] for r in ws.rows[1:]] == ["111.1", "", "333.3"]
+    assert ws.batch_calls == [{"n": 2, "value_input_option": "RAW"}]
+    assert ws.rows[2] == r2.as_list()  # other rows untouched
+
+
+def test_mark_nothing_does_not_touch_the_sheet():
+    ss = FakeSpreadsheet()
+    tracker_for(ss).mark("slack_ts", {})
+    assert ss.added == []
+
+
+def test_rows_carry_the_description_cut_to_5000_chars():
+    r = row(1, description="x" * 6000)
+    values = dict(zip(SHEET_COLUMNS, r.as_list()))
+    assert len(values["description"]) == 5000
+    assert values["slack_ts"] == ""
 
 
 # --- seen ids and append -------------------------------------------------------------
