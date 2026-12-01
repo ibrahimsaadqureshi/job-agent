@@ -13,6 +13,7 @@ It never applies on its own. You always make the final click (see "Not building"
 | # | Session | What you get | Depends on |
 |---|---|---|---|
 | 1 | Slack bot + job briefs | Top 3 jobs as threads: brief, requirement match, draft note | – |
+| 1.5 | Direct-apply sources | Only jobs you can apply to free, with no job-board account; Greenhouse, Lever and Ashby added; links go to the apply page | 1 |
 | 2 | Emoji reactions → Sheet | ✅ 👎 🎤 ❌ 🎉 update `status`; a light sync every 2 hours | 1 |
 | 3 | Tailored resume | A checked, tailored PDF in the thread for the top 3 and for 📄 | 1, 2 |
 | 4 | Interview prep | 🎤 posts a prep pack: likely questions, your stories, gaps, questions to ask | 2 |
@@ -166,8 +167,12 @@ Aim to finish under **~180k**, which leaves room to fix test failures.
 > - **After the PR is open:** wait until I say it's merged. Never merge it yourself.
 > - **Live check:** once my secrets are in place, run or ask me to run the manual Actions run,
 >   and confirm the result in Slack with me.
-> - **Session-specific approvals:** my review of the master resume (3a), the Gmail token
+> - **Session-specific approvals:** the source decisions and the Apply-check table (1.5a,
+>   including before removing Himalayas), my review of the master resume (3a), the Gmail token
 >   choice (6a), and the scoring-eval result (7).
+> - **Browser checks (1.5):** they need a real browser. If no agent in the workflow can reach
+>   one, do the checks yourself as a separate step: read pages as text, never sign in or submit
+>   anything.
 >
 > **After each merge:** make sure the box is ticked and `PLAN.md` section 11 is updated on
 > `main`, then go to the next session.
@@ -252,6 +257,91 @@ new columns are filled for new rows; the webhook path still works; the tests pas
 
 **Prompt to paste:**
 > Read ROADMAP.md in ~/Projects/job-agent (sections 0 and 1) and PLAN.md section 11 on origin/main. Build session 1 (Slack bot + job briefs) in a new worktree from origin/main, following section 0. Guide me step by step through creating the Slack app.
+
+---
+
+## 1.5 Direct-apply sources  ☐
+
+Added 2026-12-01, after the orchestrator had started session 1. It runs **after session 1 is
+merged**, because it changes the same files (`slack.py`, the new bot notifier, `digest.py`,
+`sheet.py`) and reuses session 1's header upgrade for its new Sheet column.
+
+**Goal:** every job the agent finds can be applied to without paying for a subscription or
+creating a job-board account. Then add more sources that meet the same rule.
+
+**Two parts:**
+- **1.5a:** check, remove and fix the link bug.
+- **1.5b:** new sources.
+By hand, run the prompt below twice, adding "part 1.5a" and then "part 1.5b".
+
+**You do:** approve the decisions on Himalayas and Remotive, and look over the check table.
+Nothing to set up.
+
+**What the owner already found (checked on live pages, 2026-11-26):**
+
+| Source | What Apply does | Decision |
+|---|---|---|
+| Remote OK | Opens a "Remote OK Premium" paywall; the API's `apply_url` is just the Remote OK page again | **Remove** |
+| We Work Remotely | Every job checked leads to `/job-seekers/account/register` ("Create an account to view full job details") | **Remove** |
+| Remotive | Pages push "Unlock all jobs", but the free API jobs contain an outbound link to the company's careers page | Extract that link only if it can be done reliably and their terms allow it; otherwise remove. **Explain the choice.** |
+| Himalayas | Blocks scripts (403), so not checked yet | Check in a real browser; keep only if Apply is free. It's the main source of Pakistan-eligible jobs: **ask the owner before removing it** |
+| HN "Who is hiring" | Posts link straight to the company | **Keep** |
+
+**How to check that a source is free:** for every source kept or added, open at least 10 real
+jobs in a real browser and follow Apply, without signing in or submitting anything. It is free
+only if it lands on the employer's own site or hiring system, with no login or payment on a job
+board. Report a table: source → what Apply leads to → keep or drop.
+
+**1.5a, build:**
+- Remove Remote OK and WWR: their modules, fixtures and tests, and their entries in
+  `ALL_SOURCES`, docs and attribution text.
+- Decide on Remotive and Himalayas as above.
+- **Link bug:** everything that shows a job link must prefer `apply_url` and fall back to `url`:
+  - `sheet.py` (`link=c.job.url`)
+  - `digest.py` (`via {j.source}: {j.url}`)
+  - `slack.py` (`_link(j.url, …)`, two places)
+  - session 1's bot notifier
+  Where a source's terms require credit (Remotive, if kept), keep "via <source>" linked to the
+  source's own page. Append a `source link` column to the Sheet for that page.
+
+**1.5b, build:**
+- New sources, one module each, following the existing pattern:
+  - **Greenhouse:** `https://boards-api.greenhouse.io/v1/boards/{company}/jobs?content=true`
+  - **Lever:** `https://api.lever.co/v0/postings/{company}?mode=json`
+  - **Ashby:** `https://api.ashbyhq.com/posting-api/job-board/{org}?includeCompensation=true`
+  - Only if they're worth it: Workable, SmartRecruiters
+    (`api.smartrecruiters.com/v1/companies/{id}/postings`), Recruitee
+    (`{company}.recruitee.com/api/offers`).
+  - Free aggregators whose Apply goes straight to the employer (e.g. Arbeitnow, Jobicy): add
+    them only after the browser check above.
+- Every new source must:
+  - set `apply_url` to the company's application page
+  - map each system's location and remote fields (check them against live payloads) to
+    `location` / `location_restrictions`, so the existing Pakistan and worldwide filter works,
+    and drop on-site jobs outside Pakistan
+  - have a pure `parse()` with fixture tests
+  - log and skip a failing company instead of failing the run
+  - use the shared session from `net.py`, with a short pause between requests
+- **Company list:** one easy-to-edit file in the repo (e.g. `jobagent/sources/companies.toml`;
+  CI needs it, and it holds nothing personal), grouped by system. Start with companies known to
+  hire remotely worldwide or in Pakistan or Asia. The old list is a starting point:
+  `git show phase3-ollama:greenhouse/companies.py` (read only, from git; don't touch that checkout).
+- **Registry order:** the direct company sources come first, so dedupe keeps the listing with
+  the direct apply link. Then HN, then any aggregators kept.
+- Gemini budget: more sources means more jobs, but the existing 200-per-run scoring cap still
+  protects the quota. Report how many jobs reach the scorer.
+
+**Done when:**
+- Remote OK and WWR are gone; Remotive and Himalayas are decided, with the owner's OK if
+  Himalayas goes.
+- Greenhouse, Lever and Ashby (plus any extras) are registered in that order.
+- The Sheet and Slack link to the direct apply page.
+- All tests pass, one suite at a time.
+- A local dry run shows the count per source, with sample apply links.
+- The check table is in the PR description and in `PLAN.md` section 11.
+
+**Prompt to paste:**
+> Read ROADMAP.md (sections 0 and 1.5) and PLAN.md section 11 on origin/main. Build session 1.5 (direct-apply sources), part 1.5a, in a new worktree from origin/main, following section 0. Use a real browser for the Apply checks, and ask me before removing Himalayas.
 
 ---
 
@@ -432,6 +522,8 @@ produces the right suggestion; tokens survive past 7 days (or the local option i
 ---
 
 ## 7. Learn from feedback + more sources  ☐
+
+(Jobicy and the company job boards may already be done in session 1.5; skip whatever is.)
 
 **You do:** nothing new.
 
