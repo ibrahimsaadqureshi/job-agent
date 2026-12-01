@@ -49,7 +49,7 @@ def test_cli_dry_run_with_no_sources(isolated_state, capsys, monkeypatch):
 def test_cli_production_mode_explains_what_is_missing(isolated_state, capsys):
     assert cli.main(["run", "--no-llm"]) == 2
     err = capsys.readouterr().err
-    for name in ("GOOGLE_SERVICE_ACCOUNT_JSON", "SHEET_ID", "SLACK_WEBHOOK_URL"):
+    for name in ("GOOGLE_SERVICE_ACCOUNT_JSON", "SHEET_ID", "SLACK_BOT_TOKEN", "SLACK_CHANNEL_ID", "SLACK_WEBHOOK_URL"):
         assert name in err
 
 
@@ -139,6 +139,31 @@ def test_build_production_pieces(monkeypatch):
     n = cli.build_notifier(cli.Settings(slack_webhook_url="https://hooks.example/x"), "production")
     assert isinstance(n, SlackNotifier)
     assert n.labels["remoteok"] == "Remote OK"
+
+
+def test_the_bot_is_used_when_token_and_channel_are_set(capsys):
+    from jobagent.slack import SlackNotifier
+    from jobagent.slack_bot import SlackBotNotifier
+
+    bot = cli.Settings(slack_bot_token="xoxb-1", slack_channel_id="C1", slack_webhook_url="https://hooks.example/x")
+    assert isinstance(cli.build_notifier(bot, "production"), SlackBotNotifier)
+    half = cli.Settings(slack_bot_token="xoxb-1", slack_webhook_url="https://hooks.example/x")
+    assert isinstance(cli.build_notifier(half, "production"), SlackNotifier)
+    assert "SLACK_CHANNEL_ID is empty" in capsys.readouterr().err
+    with pytest.raises(cli.SetupError, match="SLACK_BOT_TOKEN and SLACK_CHANNEL_ID"):
+        cli.build_notifier(cli.Settings(slack_bot_token="xoxb-1"), "production")
+
+
+def test_briefs_need_an_llm_a_top_n_and_in_production_the_bot():
+    from jobagent.brief import LLMBriefer
+
+    scorer = type("S", (), {"chain": object()})()
+    bot = cli.Settings(slack_bot_token="xoxb-1", slack_channel_id="C1")
+    assert isinstance(cli.build_briefer(bot, scorer, "production"), LLMBriefer)
+    assert isinstance(cli.build_briefer(cli.Settings(), scorer, "dry-run"), LLMBriefer)
+    assert cli.build_briefer(cli.Settings(slack_webhook_url="https://hooks.example/x"), scorer, "production") is None
+    assert cli.build_briefer(cli.Settings(brief_top_n=0), scorer, "dry-run") is None
+    assert cli.build_briefer(bot, None, "production") is None
 
 
 def test_setup_sheet_needs_its_settings(isolated_state, capsys):

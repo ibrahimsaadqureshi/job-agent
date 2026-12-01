@@ -4,7 +4,8 @@ Run modes:
   run --dry-run   fetch, filter, dedupe against the local state, score; print rows and
                   digest; write nothing, send nothing.
   run --local     like dry-run, but records rows in ~/.config/job-agent/state/ so a second run dedupes.
-  run             production: Google Sheet + Slack. A crash posts a short failure notice to
+  run             production: Google Sheet + Slack (the bot when SLACK_BOT_TOKEN and
+                  SLACK_CHANNEL_ID are set, else the webhook). A crash posts a short failure notice to
                   Slack (exception type only) and exits non-zero.
   setup-sheet     one-time look for the Sheet's Jobs tab (safe to run again).
   profile         print the contact-stripped profile, for the CANDIDATE_PROFILE secret.
@@ -21,7 +22,7 @@ import sys
 from jobagent import sources as source_registry
 from jobagent.config import STATE_DIR, Settings, load_settings
 from jobagent import profile as profile_mod
-from jobagent.interfaces import Notifier, Scorer, Tracker
+from jobagent.interfaces import Briefer, Notifier, Scorer, Tracker
 from jobagent.llm import ProviderChain, build_providers
 from jobagent.local import ConsoleNotifier, LocalTracker
 from jobagent.models import Candidate
@@ -39,13 +40,19 @@ ENV_NAMES = {
     "google_service_account_json": "GOOGLE_SERVICE_ACCOUNT_JSON",
     "sheet_id": "SHEET_ID",
     "slack_webhook_url": "SLACK_WEBHOOK_URL",
+    "slack_bot_token": "SLACK_BOT_TOKEN",
+    "slack_channel_id": "SLACK_CHANNEL_ID",
 }
 SHEET_SETTINGS = ("google_service_account_json", "sheet_id")
-PRODUCTION_SETTINGS = (*SHEET_SETTINGS, "slack_webhook_url")
+SLACK_MISSING = "SLACK_BOT_TOKEN and SLACK_CHANNEL_ID (or SLACK_WEBHOOK_URL)"
 
 
-def require(settings: Settings, names: tuple[str, ...], what: str) -> None:
+def require(settings: Settings, names: tuple[str, ...], what: str, *, slack: bool = False) -> None:
+    """Stop with a clear message if settings are missing. slack=True also needs the bot
+    (token and channel) or the webhook."""
     missing = [ENV_NAMES[n] for n in settings.missing(*names)]
+    if slack and not (settings.slack_bot_ready or settings.slack_webhook_url):
+        missing.append(SLACK_MISSING)
     if missing:
         raise SetupError(
             f"Missing {', '.join(missing)} for {what}. Locally, put them in ~/.config/job-agent/.env; "
@@ -68,6 +75,19 @@ def build_scorer(settings: Settings, no_llm: bool) -> Scorer | None:
     )
 
 
+def build_briefer(settings: Settings, scorer: Scorer | None, mode: str) -> Briefer | None:
+    """Briefs for the top jobs: on with an LLM and BRIEF_TOP_N > 0, and in production only
+    when the bot posts (the webhook digest has nowhere to put them)."""
+    chain = getattr(scorer, "chain", None)
+    if chain is None or settings.brief_top_n <= 0:
+        return None
+    if mode == "production" and not settings.slack_bot_ready:
+        return None
+    from jobagent.brief import LLMBriefer
+
+    return LLMBriefer(chain)
+
+
 def build_tracker(settings: Settings, mode: str) -> Tracker:
     if mode in ("dry-run", "local"):
         return LocalTracker(STATE_DIR, persist=(mode == "local"))
@@ -83,10 +103,17 @@ def build_tracker(settings: Settings, mode: str) -> Tracker:
 def build_notifier(settings: Settings, mode: str) -> Notifier:
     if mode in ("dry-run", "local"):
         return ConsoleNotifier()
-    require(settings, ("slack_webhook_url",), "the Slack digest")
+    require(settings, (), "the Slack digest", slack=True)
+    labels = {s.name: s.label for s in source_registry.ALL_SOURCES}
+    if settings.slack_bot_ready:
+        from jobagent.slack_bot import SlackBotNotifier
+
+        return SlackBotNotifier(settings.slack_bot_token, settings.slack_channel_id, labels=labels)
+    if settings.slack_bot_token or settings.slack_channel_id:
+        half = "SLACK_CHANNEL_ID" if settings.slack_bot_token else "SLACK_BOT_TOKEN"
+        print(f"note: {half} is empty, so the digest goes to the webhook instead of the bot", file=sys.stderr)
     from jobagent.slack import SlackNotifier
 
-    labels = {s.name: s.label for s in source_registry.ALL_SOURCES}
     return SlackNotifier(settings.slack_webhook_url, labels=labels)
 
 
@@ -168,10 +195,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     notifier: Notifier | None = None
     try:
         if mode == "production":
-            require(settings, PRODUCTION_SETTINGS, "a production run")
+            require(settings, SHEET_SETTINGS, "a production run", slack=True)
         notifier = build_notifier(settings, mode)
         sources = source_registry.get_sources(args.sources.split(",") if args.sources else None)
         scorer = build_scorer(settings, args.no_llm)
+        briefer = build_briefer(settings, scorer, mode)
         tracker = build_tracker(settings, mode)
         profile = load_profile(settings, args.no_llm)
     except (SetupError, ValueError) as exc:
@@ -184,7 +212,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     limit = args.limit if args.limit is not None else (None if scorer is None else settings.max_scored_per_run)
     print(f"mode={mode} sources={len(sources)} llm={llm}")
     try:
-        result = _run(args, settings, mode, sources, scorer, tracker, notifier, profile, limit)
+        result = _run(args, settings, mode, sources, scorer, briefer, tracker, notifier, profile, limit)
     except Exception as exc:
         if mode != "production":
             raise  # local runs keep the traceback for debugging
@@ -195,12 +223,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run(args, settings, mode, sources, scorer, tracker, notifier, profile, limit):
+def _run(args, settings, mode, sources, scorer, briefer, tracker, notifier, profile, limit):
     return run(
         sources=sources,
         tracker=tracker,
         notifier=notifier,
         scorer=scorer,
+        briefer=briefer,
         profile=profile,
         options=RunOptions(
             threshold=settings.score_threshold,
@@ -209,6 +238,7 @@ def _run(args, settings, mode, sources, scorer, tracker, notifier, profile, limi
             limit=limit,
             sheet_url=settings.sheet_url if mode == "production" else "",
             track_unscored=(mode == "local" and scorer is None),
+            brief_top_n=settings.brief_top_n,
         ),
     )
 
@@ -222,7 +252,8 @@ def report(result, mode: str) -> None:
         print("per source: " + ", ".join(f"{k}={v}" for k, v in s.fetched.items()))
     print(
         f"fetched={s.total_fetched} kept={s.kept} duplicates={s.duplicates_in_run} "
-        f"already_seen={s.already_seen} new={s.new} scored={s.scored} drafted={s.drafted} written={s.written}"
+        f"already_seen={s.already_seen} new={s.new} scored={s.scored} drafted={s.drafted} "
+        f"briefed={s.briefed} written={s.written}"
     )
     if s.dropped:
         print("dropped: " + ", ".join(f"{k}={v}" for k, v in sorted(s.dropped.items(), key=lambda kv: -kv[1])))
