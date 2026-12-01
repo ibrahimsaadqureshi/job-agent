@@ -23,10 +23,12 @@ def build_digest(
     threshold: int,
     max_jobs: int,
     sheet_url: str = "",
+    top_n: int = 0,
 ) -> Digest:
     """Top new jobs at or above the threshold, best first, grouped by category.
 
-    max_jobs caps the whole digest, not each section.
+    max_jobs caps the whole digest, not each section. The best `top_n` of them also go in
+    `top`, to be posted as their own messages with a brief.
     """
     eligible = [c for c in candidates if c.score is not None and c.score >= threshold]
     eligible.sort(key=lambda c: c.score or 0, reverse=True)
@@ -43,6 +45,7 @@ def build_digest(
         stats=stats,
         sheet_url=sheet_url,
         threshold=threshold,
+        top=chosen[: max(0, top_n)],
     )
 
 

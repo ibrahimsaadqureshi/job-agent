@@ -208,6 +208,7 @@ class RunStats:
     scored: int = 0
     unscored: int = 0
     drafted: int = 0
+    briefed: int = 0
     written: int = 0
 
     @property

@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
+from jobagent.brief import render as render_brief
 from jobagent.digest import render_text
 from jobagent.interfaces import Digest
 from jobagent.models import SHEET_COLUMNS, TrackerRow
@@ -58,10 +59,17 @@ class ConsoleNotifier:
     def __init__(self, out: Callable[[str], None] = print):
         self.out = out
 
-    def send(self, digest: Digest) -> None:
+    def send(self, digest: Digest) -> dict[str, str]:
         self.out("-" * 60)
         self.out(render_text(digest))
+        for c in digest.top:
+            brief = digest.briefs.get(c.job.id)
+            if brief:
+                self.out("")
+                self.out(f"Brief for {c.job.company} / {c.job.title} ({c.score}):")
+                self.out(render_brief(brief))
         self.out("-" * 60)
+        return {}  # nothing was posted
 
     def send_failure(self, message: str) -> None:
         self.out(f"[failure notice] {message}")

@@ -87,6 +87,10 @@ class Digest:
     stats: RunStats = field(default_factory=RunStats)
     sheet_url: str = ""
     threshold: int = 70
+    # The best few jobs, posted as their own message with a thread (Slack bot only), and
+    # their checked briefs by job id. A top job without a brief is posted without one.
+    top: list[Candidate] = field(default_factory=list)
+    briefs: dict[str, Brief] = field(default_factory=dict)
 
     @property
     def is_empty(self) -> bool:
@@ -97,7 +101,10 @@ class Digest:
 class Notifier(Protocol):
     """Delivers the daily digest (Slack in production)."""
 
-    def send(self, digest: Digest) -> None: ...
+    def send(self, digest: Digest) -> dict[str, str]:
+        """Deliver the digest. Returns {job id: message ts} for each top job posted as its own
+        message (Slack bot only; {} otherwise), so the pipeline can mark them in the Sheet."""
+        ...
 
     def send_failure(self, message: str) -> None:
         """Short failure notice. Must not include job text, profile text or secrets."""

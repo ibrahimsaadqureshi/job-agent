@@ -157,10 +157,11 @@ class SlackNotifier:
             status = f"HTTP {resp.status_code}" + (f" {detail}" if detail else "")
             raise SlackError(f"Slack rejected the message ({status}).")
 
-    def send(self, digest: Digest) -> None:
+    def send(self, digest: Digest) -> dict[str, str]:
         payload = build_payload(digest, self.labels)
         self._send(payload)
         log.info("slack: digest sent (%d blocks)", len(payload["blocks"]))
+        return {}  # a webhook can't start threads, so top jobs stay in the one message
 
     def send_failure(self, message: str) -> None:
         text = (

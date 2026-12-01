@@ -96,8 +96,10 @@ class CapturingNotifier:
         self.digests: list[Digest] = []
         self.failures: list[str] = []
 
-    def send(self, digest: Digest) -> None:
+    def send(self, digest: Digest) -> dict[str, str]:
+        """Like the bot: each top job counts as posted, with a fake message ts."""
         self.digests.append(digest)
+        return {c.job.id: f"{i}.0" for i, c in enumerate(digest.top)}
 
     def send_failure(self, message: str) -> None:
         self.failures.append(message)
