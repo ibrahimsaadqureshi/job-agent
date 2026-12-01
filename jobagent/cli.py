@@ -60,7 +60,9 @@ def require(settings: Settings, names: tuple[str, ...], what: str, *, slack: boo
         )
 
 
-def build_scorer(settings: Settings, no_llm: bool) -> Scorer | None:
+def build_chain(settings: Settings, no_llm: bool) -> ProviderChain | None:
+    """The LLM provider chain, built once per run and shared by the scorer and the briefer.
+    None with --no-llm."""
     if no_llm:
         return None
     providers = build_providers(settings, make_session())
@@ -68,17 +70,22 @@ def build_scorer(settings: Settings, no_llm: bool) -> Scorer | None:
         raise SetupError(
             "No LLM configured: put GEMINI_API_KEY in ~/.config/job-agent/.env, or use --no-llm."
         )
+    return ProviderChain(providers)
+
+
+def build_scorer(settings: Settings, chain: ProviderChain | None) -> Scorer | None:
+    if chain is None:
+        return None
     return LLMScorer(
-        ProviderChain(providers),
+        chain,
         batch_size=settings.score_batch_size,
         description_chars=settings.description_chars,
     )
 
 
-def build_briefer(settings: Settings, scorer: Scorer | None, mode: str) -> Briefer | None:
+def build_briefer(settings: Settings, chain: ProviderChain | None, mode: str) -> Briefer | None:
     """Briefs for the top jobs: on with an LLM and BRIEF_TOP_N > 0, and in production only
     when the bot posts (the webhook digest has nowhere to put them)."""
-    chain = getattr(scorer, "chain", None)
     if chain is None or settings.brief_top_n <= 0:
         return None
     if mode == "production" and not settings.slack_bot_ready:
@@ -198,8 +205,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             require(settings, SHEET_SETTINGS, "a production run", slack=True)
         notifier = build_notifier(settings, mode)
         sources = source_registry.get_sources(args.sources.split(",") if args.sources else None)
-        scorer = build_scorer(settings, args.no_llm)
-        briefer = build_briefer(settings, scorer, mode)
+        chain = build_chain(settings, args.no_llm)
+        scorer = build_scorer(settings, chain)
+        briefer = build_briefer(settings, chain, mode)
         tracker = build_tracker(settings, mode)
         profile = load_profile(settings, args.no_llm)
     except (SetupError, ValueError) as exc:
@@ -208,7 +216,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             notify_failure(notifier, type(exc).__name__)
         return 2
 
-    llm = "off" if scorer is None else ">".join(getattr(getattr(scorer, "chain", None), "names", [settings.llm_provider]))
+    llm = "off" if scorer is None else ">".join(chain.names) if chain is not None else settings.llm_provider
     limit = args.limit if args.limit is not None else (None if scorer is None else settings.max_scored_per_run)
     print(f"mode={mode} sources={len(sources)} llm={llm}")
     try:

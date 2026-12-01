@@ -69,7 +69,8 @@ def production(isolated_state, monkeypatch):
     env.scorer = FakeScorer({j.id: 80 for j in jobs})
     monkeypatch.setattr(cli, "load_settings", lambda: cli.Settings(**PROD))
     monkeypatch.setattr(cli.source_registry, "get_sources", lambda names=None: [FakeSource("fake", jobs)])
-    monkeypatch.setattr(cli, "build_scorer", lambda settings, no_llm: env.scorer)
+    monkeypatch.setattr(cli, "build_chain", lambda settings, no_llm: None)
+    monkeypatch.setattr(cli, "build_scorer", lambda settings, chain: env.scorer)
     monkeypatch.setattr(cli, "load_profile", lambda settings, no_llm: "The candidate")
     monkeypatch.setattr(cli, "build_tracker", lambda settings, mode: env.tracker)
     monkeypatch.setattr(cli, "build_notifier", lambda settings, mode: env.notifier)
@@ -157,12 +158,12 @@ def test_the_bot_is_used_when_token_and_channel_are_set(capsys):
 def test_briefs_need_an_llm_a_top_n_and_in_production_the_bot():
     from jobagent.brief import LLMBriefer
 
-    scorer = type("S", (), {"chain": object()})()
+    chain = cli.build_chain(cli.Settings(gemini_api_key="k"), no_llm=False)
     bot = cli.Settings(slack_bot_token="xoxb-1", slack_channel_id="C1")
-    assert isinstance(cli.build_briefer(bot, scorer, "production"), LLMBriefer)
-    assert isinstance(cli.build_briefer(cli.Settings(), scorer, "dry-run"), LLMBriefer)
-    assert cli.build_briefer(cli.Settings(slack_webhook_url="https://hooks.example/x"), scorer, "production") is None
-    assert cli.build_briefer(cli.Settings(brief_top_n=0), scorer, "dry-run") is None
+    assert isinstance(cli.build_briefer(bot, chain, "production"), LLMBriefer)
+    assert isinstance(cli.build_briefer(cli.Settings(), chain, "dry-run"), LLMBriefer)
+    assert cli.build_briefer(cli.Settings(slack_webhook_url="https://hooks.example/x"), chain, "production") is None
+    assert cli.build_briefer(cli.Settings(brief_top_n=0), chain, "dry-run") is None
     assert cli.build_briefer(bot, None, "production") is None
 
 
@@ -176,12 +177,14 @@ def test_cli_rejects_unknown_source(isolated_state, capsys):
     assert "unknown source" in capsys.readouterr().err
 
 
-def test_build_scorer_needs_a_provider():
+def test_build_chain_needs_a_provider_and_the_scorer_shares_it():
     with pytest.raises(cli.SetupError, match="GEMINI_API_KEY"):
-        cli.build_scorer(cli.Settings(), no_llm=False)
-    assert cli.build_scorer(cli.Settings(), no_llm=True) is None
-    scorer = cli.build_scorer(cli.Settings(gemini_api_key="k", github_token="t"), no_llm=False)
-    assert scorer.chain.names == ["gemini", "gemini-backup", "github"]
+        cli.build_chain(cli.Settings(), no_llm=False)
+    assert cli.build_chain(cli.Settings(), no_llm=True) is None
+    assert cli.build_scorer(cli.Settings(), None) is None
+    chain = cli.build_chain(cli.Settings(gemini_api_key="k", github_token="t"), no_llm=False)
+    assert chain.names == ["gemini", "gemini-backup", "github"]
+    assert cli.build_scorer(cli.Settings(), chain).chain is chain
 
 
 def test_cli_run_without_profile_fails_before_fetching(isolated_state, capsys, monkeypatch):
@@ -196,7 +199,8 @@ def test_cli_dry_run_prints_scores_reasons_and_drafts(isolated_state, capsys, mo
     jobs = [make_job(n, title=f"Junior React Developer {n}") for n in range(1, 4)]
     scorer = FakeScorer({jobs[0].id: 88, jobs[1].id: 40, jobs[2].id: 75})
     monkeypatch.setattr(cli.source_registry, "get_sources", lambda names=None: [FakeSource("fake", jobs)])
-    monkeypatch.setattr(cli, "build_scorer", lambda settings, no_llm: scorer)
+    monkeypatch.setattr(cli, "build_chain", lambda settings, no_llm: None)
+    monkeypatch.setattr(cli, "build_scorer", lambda settings, chain: scorer)
     monkeypatch.setattr(cli, "load_profile", lambda settings, no_llm: "The candidate\nReact developer")
     assert cli.main(["run", "--dry-run"]) == 0
     out = capsys.readouterr().out
