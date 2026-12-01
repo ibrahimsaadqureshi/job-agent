@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from jobagent.interfaces import Digest
-from jobagent.models import Job, TrackerRow
+from jobagent.models import Brief, Job, Requirement, TrackerRow
 
 
 def make_job(n: int = 1, *, source: str = "fake", day: int = 1, **overrides) -> Job:
@@ -58,6 +58,20 @@ class FakeScorer:
             raise RuntimeError("draft failed")
         self.drafted.append(job.id)
         return f"draft for {job.title}"
+
+
+class FakeBriefer:
+    """A fixed brief per job; ids in fail_ids raise."""
+
+    def __init__(self, *, fail_ids=()):
+        self.fail_ids = set(fail_ids)
+        self.briefed: list[str] = []
+
+    def brief(self, job, profile, reason):
+        if job.id in self.fail_ids:
+            raise RuntimeError("brief failed")
+        self.briefed.append(job.id)
+        return Brief(why=f"fits {job.title}", gap="no Go", requirements=(Requirement("TypeScript", "met", "built it"),))
 
 
 class MemoryTracker:

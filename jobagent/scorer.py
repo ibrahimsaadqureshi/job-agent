@@ -150,6 +150,23 @@ def _decode_items(text: str) -> list:
     return items
 
 
+def decode_object(text: str) -> dict | None:
+    """The first JSON object in model text (fences and prose allowed), or None."""
+    text = _FENCE.sub("", text).strip()
+    decoder = json.JSONDecoder()
+    pos = text.find("{")
+    while pos != -1:
+        try:
+            value, _ = decoder.raw_decode(text, pos)
+        except ValueError:
+            pos = text.find("{", pos + 1)
+            continue
+        if isinstance(value, dict):
+            return value
+        pos = text.find("{", pos + 1)
+    return None
+
+
 def _as_score(value: object) -> int | None:
     if isinstance(value, bool):
         return None

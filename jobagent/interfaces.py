@@ -1,4 +1,4 @@
-"""The four seams of the pipeline.
+"""The seams of the pipeline.
 
 Every external system sits behind one of these protocols, so the pipeline can run
 end to end with local stand-ins (dry-run) or fakes (tests), and each piece can be
@@ -12,7 +12,7 @@ from typing import Protocol, runtime_checkable
 
 import requests
 
-from jobagent.models import Candidate, Job, RunStats, TrackerRow
+from jobagent.models import Brief, Candidate, Job, RunStats, TrackerRow
 
 
 @runtime_checkable
@@ -45,6 +45,15 @@ class Scorer(Protocol):
 
     def draft(self, job: Job, profile: str, reason: str) -> str:
         """Write a short tailored application note for one job."""
+        ...
+
+
+@runtime_checkable
+class Briefer(Protocol):
+    """The fit brief for a top job, backed by an LLM and checked against the profile."""
+
+    def brief(self, job: Job, profile: str, reason: str) -> Brief:
+        """Raise when no usable brief came back; the job is then posted without one."""
         ...
 
 

@@ -89,6 +89,28 @@ class Candidate:
         return self.assessment.score if self.assessment else None
 
 
+REQUIREMENT_STATUSES = ("met", "partly", "not_yet")
+
+
+@dataclass(frozen=True)
+class Requirement:
+    """One key requirement of a job, judged against the profile."""
+
+    text: str
+    status: str  # one of REQUIREMENT_STATUSES
+    evidence: str = ""  # a profile line backing a "met" or "partly"; "" for "not_yet"
+
+
+@dataclass(frozen=True)
+class Brief:
+    """The fit brief posted in a top job's Slack thread. Checked against the profile."""
+
+    why: str
+    gap: str
+    requirements: tuple[Requirement, ...]
+    highlight: str = ""  # the profile project to lead with; "" when none checked out
+
+
 # Persisted Sheet layout. Append-only: never reorder, only add new columns at the end.
 SHEET_COLUMNS: tuple[str, ...] = (
     "date",
