@@ -42,6 +42,28 @@ def test_job_id_is_short_and_stable():
     assert jid == make_job(1).id
 
 
+@pytest.mark.parametrize(
+    "apply_url, expected",
+    [
+        ("https://boards.greenhouse.io/acme/jobs/1", "https://boards.greenhouse.io/acme/jobs/1"),
+        ("HTTP://acme.example/careers", "HTTP://acme.example/careers"),
+        ("", "https://jobs.example.com/1"),  # no apply link: the source's page
+        ("mailto:jobs@acme.example", "https://jobs.example.com/1"),  # not a web page
+        ("javascript:alert(1)", "https://jobs.example.com/1"),
+    ],
+)
+def test_job_link_prefers_the_apply_url_and_falls_back_to_the_source_page(apply_url, expected):
+    assert make_job(1, apply_url=apply_url).link == expected
+
+
+def test_tracker_row_links_to_the_apply_page():
+    job = make_job(1, apply_url="https://jobs.lever.co/acme/1")
+    cand = Candidate(job=job, verdict=Verdict(keep=True, category=Category.STACK))
+    values = dict(zip(SHEET_COLUMNS, TrackerRow.from_candidate(cand, date(2026, 11, 25)).as_list()))
+    assert values["link"] == "https://jobs.lever.co/acme/1"
+    assert values["id"] == job.id  # the id still comes from the source's page
+
+
 def test_tracker_row_matches_sheet_columns():
     job = make_job(1, salary="$50k")
     cand = Candidate(

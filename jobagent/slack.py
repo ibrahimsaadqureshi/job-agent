@@ -80,7 +80,7 @@ def _stats_line(digest: Digest) -> str:
 def job_text(c: Candidate, labels: dict[str, str]) -> str:
     j = c.job
     title = _cut(j.title, 150) or "Untitled role"
-    parts = [f"*{_link(j.url, title)}*"]
+    parts = [f"*{_link(j.link, title)}*"]
     line = [escape(_cut(j.company, 80)) or "Unknown company", f"*{c.score}*/100"]
     if j.salary:
         line.append(escape(_cut(j.salary, 60)))
@@ -95,7 +95,7 @@ def job_line(c: Candidate) -> str:
     """One compact line: score, linked title, company."""
     j = c.job
     title = _cut(j.title, 120) or "Untitled role"
-    return f"*{c.score}* · {_link(j.url, title)} · {escape(_cut(j.company, 60)) or 'Unknown company'}"
+    return f"*{c.score}* · {_link(j.link, title)} · {escape(_cut(j.company, 60)) or 'Unknown company'}"
 
 
 def digest_title(digest: Digest) -> str:

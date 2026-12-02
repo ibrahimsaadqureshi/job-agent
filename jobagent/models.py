@@ -50,6 +50,14 @@ class Job:
         """Stable id used for cross-run dedupe and as the Sheet's `id` column."""
         return job_id(self.url)
 
+    @property
+    def link(self) -> str:
+        """The link to show the owner: the direct apply page when the source gives a web
+        link, else the source's own page. Every Sheet row and Slack or text digest uses this."""
+        if self.apply_url.lower().startswith(("https://", "http://")):
+            return self.apply_url
+        return self.url
+
 
 @dataclass(frozen=True)
 class Verdict:
@@ -161,7 +169,7 @@ class TrackerRow:
             source=source,
             company=c.job.company,
             title=c.job.title,
-            link=c.job.url,
+            link=c.job.link,
             location_rule=c.verdict.location_rule,
             salary=c.job.salary,
             score=a.score if a else None,

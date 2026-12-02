@@ -48,6 +48,14 @@ def test_render_lists_job_reason_link_and_source_errors():
     assert "https://sheet" in text
 
 
+def test_render_links_to_the_apply_page():
+    job = make_job(1, apply_url="https://jobs.ashbyhq.com/acme/1")
+    c = Candidate(job=job, verdict=Verdict(keep=True, category=Category.STACK), assessment=Assessment(job.id, 90, "r"))
+    text = render_text(build_digest([c], RunStats(), run_date="2026-11-25", threshold=70, max_jobs=12))
+    assert "via fake: https://jobs.ashbyhq.com/acme/1" in text
+    assert "https://jobs.example.com/1" not in text
+
+
 def test_top_holds_the_best_n_eligible_jobs():
     cands = [cand(n, score) for n, score in enumerate((60, 90, 75, 95), 1)]
     d = build_digest(cands, RunStats(), run_date="2026-11-25", threshold=70, max_jobs=12, top_n=2)

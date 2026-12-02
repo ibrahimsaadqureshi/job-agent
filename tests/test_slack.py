@@ -111,6 +111,14 @@ def test_unsafe_urls_are_not_linked():
     assert text.startswith("*Software Engineer 1*")
 
 
+def test_jobs_link_to_the_apply_page_in_full_and_compact_layouts():
+    c = cand(1, 90, apply_url="https://acme.example/careers/1")
+    for compact in (False, True):
+        text = all_text(build_blocks(digest([c]), LABELS, compact=compact))
+        assert "<https://acme.example/careers/1|Software Engineer 1>" in text
+        assert "jobs.example.com" not in text
+
+
 def test_url_special_characters_are_encoded():
     c = cand(1, 90, url="https://x.example/job?a=1&b=2|3")
     text = next(b["text"]["text"] for b in build_blocks(digest([c]), LABELS) if "Software" in str(b))
