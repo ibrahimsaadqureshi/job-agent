@@ -1,0 +1,57 @@
+[
+  {
+    "id": "a1",
+    "text": "Full Stack Developer",
+    "hostedUrl": "https://jobs.lever.co/acme/a1",
+    "applyUrl": "https://jobs.lever.co/acme/a1/apply",
+    "workplaceType": "remote",
+    "country": "US",
+    "categories": {"commitment": "Full-time", "department": "Engineering", "team": "Web", "location": "Anywhere", "allLocations": ["Anywhere"]},
+    "descriptionPlain": "Join our web team.",
+    "lists": [{"text": "Requirements", "content": "<li>React</li><li>Node.js</li>"}],
+    "additionalPlain": "We hire worldwide.",
+    "createdAt": 1795000000000,
+    "salaryRange": {"min": 40000, "max": 60000, "currency": "USD", "interval": "per-year-salary"}
+  },
+  {
+    "id": "a2",
+    "text": "Software Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/a2",
+    "applyUrl": "https://jobs.lever.co/acme/a2/apply",
+    "workplaceType": "onsite",
+    "categories": {"location": "Pakistan, Islamabad", "allLocations": ["Pakistan, Islamabad"]},
+    "descriptionPlain": "Office role.",
+    "createdAt": 1794000000000
+  },
+  {
+    "id": "a3",
+    "text": "Data Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/a3",
+    "applyUrl": "https://jobs.lever.co/acme/a3/apply",
+    "workplaceType": "hybrid",
+    "categories": {"location": "London", "allLocations": ["London"]}
+  },
+  {
+    "id": "a4",
+    "text": "DevOps Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/a4",
+    "applyUrl": "https://jobs.lever.co/acme/a4/apply",
+    "workplaceType": "remote",
+    "categories": {"location": "Bangalore, India", "allLocations": ["Bangalore, India", "Pune, India"]}
+  },
+  {
+    "id": "a5",
+    "text": "Integration Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/a5",
+    "applyUrl": "https://jobs.lever.co/acme/a5/apply",
+    "workplaceType": "unspecified",
+    "categories": {"location": "Remote - EMEA"}
+  },
+  {
+    "id": "a6",
+    "text": "No Link Engineer",
+    "workplaceType": "remote",
+    "categories": {"location": "Anywhere"}
+  },
+  42
+]

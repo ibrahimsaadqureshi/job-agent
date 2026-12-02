@@ -23,7 +23,7 @@ dev = ["pytest>=8.0"]
 include = ["jobagent*"]
 
 [tool.setuptools.package-data]
-jobagent = ["prompts/*.txt"]
+jobagent = ["prompts/*.txt", "sources/companies.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

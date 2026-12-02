@@ -1,0 +1,52 @@
+{
+  "jobs": [
+    {
+      "id": 101,
+      "title": "Backend Engineer (Python)",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/101",
+      "location": {"name": "Home based - Worldwide"},
+      "content": "&lt;p&gt;Build &amp;amp; run our &lt;strong&gt;Python&lt;/strong&gt; APIs.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Django&lt;/li&gt;&lt;/ul&gt;",
+      "departments": [{"id": 1, "name": "Engineering"}],
+      "first_published": "2026-11-20T10:00:00-05:00",
+      "updated_at": "2026-11-25T10:00:00-05:00",
+      "company_name": "Acme"
+    },
+    {
+      "id": 102,
+      "title": "QA Engineer",
+      "absolute_url": "https://acme.example/careers?gh_jid=102",
+      "location": {"name": "Hybrid - Lahore, Pakistan"},
+      "content": "&lt;p&gt;Test things.&lt;/p&gt;",
+      "departments": [],
+      "updated_at": "2026-11-24T08:00:00Z"
+    },
+    {
+      "id": 103,
+      "title": "Frontend Engineer",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/103",
+      "location": {"name": "San Francisco, CA"},
+      "content": "&lt;p&gt;On site.&lt;/p&gt;"
+    },
+    {
+      "id": 104,
+      "title": "Site Reliability Engineer",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/104",
+      "location": {"name": "Remote, United States"},
+      "content": ""
+    },
+    {
+      "id": 105,
+      "title": "Support Engineer",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/105",
+      "location": {"name": ""},
+      "content": ""
+    },
+    {
+      "id": 106,
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/106",
+      "location": {"name": "Remote"}
+    },
+    "not a job"
+  ],
+  "meta": {"total": 7}
+}

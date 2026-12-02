@@ -1,0 +1,55 @@
+# Companies whose own job boards the agent reads every run, grouped by hiring system.
+#
+# Each line is   board-slug = "Company name"
+# The slug is the part of the company's job-board address that names it:
+#   Greenhouse  https://job-boards.greenhouse.io/<slug>   (or boards.greenhouse.io/<slug>)
+#   Lever       https://jobs.lever.co/<slug>
+#   Ashby       https://jobs.ashbyhq.com/<slug>
+# Slugs with a dot need quotes, e.g. "kraken.com" = "Kraken".
+#
+# To add a company, add a line under its system. To remove one, delete its line (or put a
+# # in front of it). A slug that stops working is skipped with a note in the run log.
+# Only remote jobs, and jobs in Pakistan, are kept; the usual filters then check the region.
+#
+# Checked on 2026-12-02: every board below answered and had open jobs.
+
+[greenhouse]
+gomotive = "Motive"              # remote and office roles in Lahore and Islamabad
+careem = "Careem"                # offices in Karachi and Lahore
+digitalocean98 = "DigitalOcean"  # Cloudways teams in Pakistan
+canonical = "Canonical"          # home-based worldwide
+gitlab = "GitLab"
+grafanalabs = "Grafana Labs"
+mozilla = "Mozilla"
+wikimedia = "Wikimedia Foundation"
+tailscale = "Tailscale"
+bitwarden = "Bitwarden"
+sourcegraph91 = "Sourcegraph"
+netlify = "Netlify"
+turing = "Turing"
+
+[lever]
+educative = "Educative"          # Lahore
+binance = "Binance"
+toptal = "Toptal"
+jumpcloud = "JumpCloud"
+
+[ashby]
+n8n = "n8n"
+zapier = "Zapier"
+supabase = "Supabase"
+posthog = "PostHog"
+linear = "Linear"
+sentry = "Sentry"
+airbyte = "Airbyte"
+"kraken.com" = "Kraken"
+elevenlabs = "ElevenLabs"
+resend = "Resend"
+docker = "Docker"
+clickhouse = "ClickHouse"
+oyster = "Oyster"
+helpscout = "Help Scout"
+paddle = "Paddle"
+kong = "Kong"
+alchemy = "Alchemy"
+hackerone = "HackerOne"
