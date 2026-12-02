@@ -1,6 +1,6 @@
 # GitHub turns off scheduled workflows in a public repo after 60 days with no repo
 # activity. Re-enabling a workflow through the API resets that counter, so this runs
-# twice a month (scheduled runs are sometimes skipped) and re-enables both scheduled
+# twice a month (scheduled runs are sometimes skipped) and re-enables the scheduled
 # workflows. No commits are made.
 name: Keepalive
 
@@ -22,7 +22,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          for wf in daily.yml keepalive.yml; do
+          for wf in daily.yml sync.yml keepalive.yml; do
             gh api --method PUT "repos/$REPO/actions/workflows/$wf/enable" --silent
             echo "enabled $wf"
           done
