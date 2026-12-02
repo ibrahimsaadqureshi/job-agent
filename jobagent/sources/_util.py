@@ -1,12 +1,15 @@
-"""Small helpers shared by the source adapters: HTML to text, dates, salaries."""
+"""Small helpers shared by the source adapters: HTML to text, dates, salaries, locations."""
 
 from __future__ import annotations
 
 import html
 import re
+from collections.abc import Iterable
 from datetime import datetime, timezone
 
 from bs4 import BeautifulSoup
+
+from jobagent.filters import mentions_pakistan
 
 _BLANK_LINES = re.compile(r"\n\s*\n+")
 _SPACES = re.compile(r"[ \t ]+")
@@ -109,3 +112,34 @@ def as_tags(values: object) -> tuple[str, ...]:
         if t and t not in out:
             out.append(t)
     return tuple(out)
+
+
+_REMOTE = re.compile(
+    r"(?<![a-z])(?:remote|home[- ]based|anywhere|worldwide|work from home|wfh|distributed)(?![a-z])",
+    re.IGNORECASE,
+)
+
+
+def remote_location(places: Iterable[str], remote: bool | None) -> str | None:
+    """Location text for a company-board job, or None to drop an on-site job outside Pakistan.
+
+    `remote` is the board's structured workplace flag: True (remote), False (on-site or
+    hybrid), or None when the board has none, and then the text decides. A job in Pakistan
+    is kept either way. The region check itself is left to the filter, so "Remote, United
+    States" is kept here and dropped there.
+    """
+    unique: list[str] = []
+    for place in places:
+        text = clean(place)
+        if text and text not in unique:
+            unique.append(text)
+    text = "; ".join(unique)
+    if mentions_pakistan(text):
+        return text
+    if remote is None:
+        remote = bool(_REMOTE.search(text))
+    if not remote:
+        return None
+    if not text:
+        return "Remote"
+    return text if _REMOTE.search(text) else f"Remote: {text}"
