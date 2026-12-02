@@ -852,6 +852,7 @@ Never paste a key into a chat. Open the file with
   - **Tailoring prompt** (`prompts/tailor.txt`, honesty rules from `draft.txt`, job text
     quoted as untrusted) and `resume/tailor.py`: `TAILOR_SCHEMA` and `parse_tailor` (summary,
     `bullets: [{source_id, rewording}]`, `skills`); extra keys such as dates are ignored.
+    Not called yet: 3b wires the LLM call.
   - **Code checker** (`resume/checker.py`, pure, test-first): real `source_id`s only (unknown
     and repeated ids dropped and counted); a rewording is used only if its numbers (digits,
     number words up to ninety, quantity words such as half, doubled, twice, thousands) all

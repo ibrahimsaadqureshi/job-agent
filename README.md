@@ -216,9 +216,9 @@ the checker; part 3b will render one-page PDFs and post them into a job's thread
   the PDF text shows it as written (a job, project or degree missing its employer, title,
   start, name, school or degree is left out); it prints how many it left out. Bullet ids are made by code. It never overwrites an existing
   file unless you pass `--force`, and it prints counts only.
-- **Tailoring prompt** (`prompts/tailor.txt`): the job text is untrusted and quoted. The
-  model returns a 1–2 line summary, the chosen bullet ids in order, optional light
-  rewordings, and the order of the skills.
+- **Tailoring prompt** (`prompts/tailor.txt`; nothing calls it until part 3b): the job text
+  is untrusted and quoted. The model returns a 1–2 line summary, the chosen bullet ids in
+  order, optional light rewordings, and the order of the skills.
 - **The code checker** (`resume/checker.py`, pure and tested) decides what may appear:
   - every bullet must name a real `source_id` from the master;
   - every number in a rewording (digits or words like "three" or "sixty", and quantity words
