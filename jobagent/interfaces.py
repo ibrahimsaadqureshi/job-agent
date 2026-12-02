@@ -78,6 +78,32 @@ class Tracker(Protocol):
         ...
 
 
+@runtime_checkable
+class StatusTracker(Protocol):
+    """The tracker as the reaction sync sees it: read the rows, write back what changed."""
+
+    def rows(self) -> list[dict[str, str]]:
+        """Every tracked row, keyed by SHEET_COLUMNS name, in one read."""
+        ...
+
+    def update(self, changes: dict[str, dict[str, str]]) -> None:
+        """Write {job id: {column: value}} on existing rows in one batch. Only `status` and
+        the agent-owned marker columns; anything else raises before writing."""
+        ...
+
+
+@runtime_checkable
+class ReactionReader(Protocol):
+    """The emoji reactions on the job messages the bot posted (Slack in production)."""
+
+    def reactions(self, ts: str) -> list[str]:
+        """Reaction names (e.g. "white_check_mark") on the digest channel's message `ts`.
+
+        Raise when they can't be read; the sync skips that row and tries again next time.
+        """
+        ...
+
+
 @dataclass
 class Digest:
     """What the daily message says, independent of the channel."""

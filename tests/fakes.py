@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from jobagent.interfaces import Digest
-from jobagent.models import Brief, Job, Requirement, TrackerRow
+from jobagent.models import SHEET_COLUMNS, Brief, Job, Requirement, TrackerRow
 
 
 def make_job(n: int = 1, *, source: str = "fake", day: int = 1, **overrides) -> Job:
@@ -89,6 +89,44 @@ class MemoryTracker:
 
     def mark(self, column: str, values: dict[str, str]) -> None:
         self.marks.setdefault(column, {}).update(values)
+
+
+class MemorySheet:
+    """StatusTracker fake: rows keyed by column name (missing columns are blank). Records
+    every update batch; fail_update makes the write raise."""
+
+    def __init__(self, rows: list[dict[str, str]] | None = None, *, fail_update: bool = False):
+        self._rows = [{**{name: "" for name in SHEET_COLUMNS}, **r} for r in (rows or [])]
+        self.fail_update = fail_update
+        self.batches: list[dict[str, dict[str, str]]] = []
+
+    def rows(self) -> list[dict[str, str]]:
+        return [dict(r) for r in self._rows]
+
+    def update(self, changes: dict[str, dict[str, str]]) -> None:
+        if self.fail_update:
+            raise RuntimeError("sheet down")
+        self.batches.append({k: dict(v) for k, v in changes.items()})
+        for r in self._rows:
+            r.update(changes.get(r["id"], {}))
+
+    def row(self, job_id: str) -> dict[str, str]:
+        return next(dict(r) for r in self._rows if r["id"] == job_id)
+
+
+class FakeReactions:
+    """Reactions by message ts; a ts in fail_ts raises. Records every ts read."""
+
+    def __init__(self, by_ts: dict[str, list[str]] | None = None, *, fail_ts=()):
+        self.by_ts = by_ts or {}
+        self.fail_ts = set(fail_ts)
+        self.read: list[str] = []
+
+    def reactions(self, ts: str) -> list[str]:
+        self.read.append(ts)
+        if ts in self.fail_ts:
+            raise RuntimeError("message_not_found")
+        return list(self.by_ts.get(ts, []))
 
 
 class CapturingNotifier:
