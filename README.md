@@ -28,9 +28,10 @@ pipeline does the sorting so the human time goes into applying.
 ```mermaid
 flowchart TD
     cron["GitHub Actions<br/>daily cron 02:17 UTC, 04:47 UTC backup + manual button"] --> fetch
-    subgraph fetch["Fetch (2 public feeds)"]
-        himalayas[Himalayas API]
+    subgraph fetch["Fetch (public APIs, company boards first)"]
+        boards[Company job boards<br/>Greenhouse, Lever, Ashby]
         hn[HN Who is hiring<br/>via Algolia]
+        himalayas[Himalayas API]
     end
     fetch --> filter["Filter<br/>tech role? open to Pakistan? not staff/director?"]
     filter --> dedupe["Dedupe<br/>in-run (same job on 2 boards)<br/>+ cross-run (ids already in the Sheet)"]
@@ -59,10 +60,18 @@ flowchart TD
 
 | Board | Feed | Attribution |
 |---|---|---|
-| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas apply link and is credited "via Himalayas". Its Apply currently asks for a free Himalayas sign-up and its data has no employer link; it stays for now as the main source of Pakistan-eligible jobs, to be revisited once direct company sources are added. |
+| Company job boards on [Greenhouse](https://www.greenhouse.com), [Lever](https://www.lever.co) and [Ashby](https://www.ashbyhq.com) | Each company's public job-board API, for the companies in `jobagent/sources/companies.toml` | Each job links to the company's own application page, credited "via Greenhouse", "via Lever" or "via Ashby". Only remote jobs and jobs in Pakistan are read; on-site and hybrid jobs elsewhere are skipped. These come first, so a job also on HN or Himalayas keeps the direct link. |
+| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas apply link and is credited "via Himalayas". Its Apply currently asks for a free Himalayas sign-up and its data has no employer link; it is kept as the main source of Pakistan-eligible jobs and is read last, after the company boards and HN, so a job found on both keeps the direct link. |
 | [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the first employer link in the post (or the HN comment when it has none), credited "via HN Who is hiring". Posts whose only links are LinkedIn or YC Work at a Startup are dropped. |
 
 Only public APIs and feeds are used. Nothing is scraped, and there's no login anywhere.
+
+**Choosing companies.** `jobagent/sources/companies.toml` lists the boards to read, one line
+per company (`slug = "Company name"`) under `[greenhouse]`, `[lever]` or `[ashby]`. The slug is
+the company's name in its job-board address, e.g. `n8n` in `jobs.ashbyhq.com/n8n`. Delete a
+line to stop reading that company; a slug that stops working is skipped with a note in the log.
+To switch a whole source off without editing code, set `SKIP_SOURCES` (e.g. `lever,ashby`) in
+`~/.config/job-agent/.env`, or as a repository variable for the daily run.
 
 **Free to apply.** Every link in the Sheet and in Slack goes to the job's apply page when the
 source gives one, and to the source's own page otherwise. Boards whose Apply button leads to a
@@ -264,7 +273,8 @@ table of real location strings, and the LLM validator against real malformed out
 jobagent/
   cli.py          commands and run modes
   pipeline.py     fetch -> filter -> dedupe -> score -> draft -> track -> brief -> digest
-  sources/        one module per board: a pure parse() plus a thin fetch()
+  sources/        one module per board: a pure parse() plus a thin fetch();
+                  companies.toml lists the Greenhouse, Lever and Ashby boards
   filters.py      category, location, seniority and work-authorization rules
   dedupe.py       canonical URLs and company/title fingerprints
   scorer.py       batching, validation, caps, drafts
@@ -288,8 +298,9 @@ tests/            pytest suites, fixtures and fakes
   the plan, but it was retired before this went live).
 - Sources considered and deferred: **Wellfound**, **YC Work at a Startup** and **Arc.dev**
   have no public API and restrict automated access, so they're out. Candidates with
-  legitimate public APIs for later: **Jobicy** (has geo filters) and Greenhouse, Lever and
-  Ashby board APIs for a hand-picked list of remote-first companies that hire in Asia.
+  legitimate public APIs for later: Workable, SmartRecruiters and Recruitee company boards,
+  and the **Arbeitnow** and **Jobicy** aggregators once a browser check shows their Apply
+  goes straight to the employer.
 - Ideas: track which applications got replies and feed that back into the rubric; a weekly
   summary of what the market asked for.
 

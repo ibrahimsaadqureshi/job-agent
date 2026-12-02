@@ -103,3 +103,37 @@ class CapturingNotifier:
 
     def send_failure(self, message: str) -> None:
         self.failures.append(message)
+
+
+class FakeResponse:
+    def __init__(self, data: object, status: int = 200):
+        self.data = data
+        self.status_code = status
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+    def json(self) -> object:
+        return self.data
+
+
+class FakeHttp:
+    """Stands in for the shared requests.Session: answers by URL prefix, records every call.
+
+    A value that is an Exception is raised; an int is returned as that HTTP status."""
+
+    def __init__(self, routes: dict[str, object]):
+        self.routes = routes
+        self.calls: list[str] = []
+
+    def get(self, url: str, params: dict | None = None) -> FakeResponse:
+        self.calls.append(url)
+        for prefix, value in self.routes.items():
+            if url.startswith(prefix):
+                if isinstance(value, Exception):
+                    raise value
+                if isinstance(value, int):
+                    return FakeResponse(None, value)
+                return FakeResponse(value)
+        return FakeResponse(None, 404)

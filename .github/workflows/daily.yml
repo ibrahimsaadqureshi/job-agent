@@ -87,6 +87,7 @@ jobs:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
           CANDIDATE_PROFILE: ${{ secrets.CANDIDATE_PROFILE }}
+          SKIP_SOURCES: ${{ vars.SKIP_SOURCES }} # optional repo variable, e.g. "lever,ashby"
           PYTHONUNBUFFERED: "1" # keep printed counts and warnings in order
           LIMIT_INPUT: ${{ inputs.limit }}
         run: |

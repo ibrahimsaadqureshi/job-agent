@@ -139,6 +139,10 @@ model and provider swaps stay trivial.
 > **Update, 2026-12-02 (v3 session 1.5a):** Remote OK, We Work Remotely and Remotive were
 > removed because their Apply buttons need a paid plan or a job-board account. Only Himalayas
 > and HN remain until session 1.5b adds direct company sources. See section 11.
+>
+> **Update, 2026-12-02 (v3 session 1.5b):** Greenhouse, Lever and Ashby company boards were
+> added, reading the companies in `jobagent/sources/companies.toml`, and registered ahead of
+> HN and Himalayas. See section 11.
 
 I verified each one **live on 2026-11-25**: all returned HTTP 200 with parseable data.
 
@@ -729,3 +733,61 @@ Never paste a key into a chat. Open the file with
     4 Remotive jobs out of 353. Gemini budget: no new requests (fewer jobs reach the scorer).
   - 436 tests pass. Not run here: the live `--dry-run` (a later verify step does it).
   - **Next: session 1.5b** (Greenhouse, Lever, Ashby sources, company list, registry order).
+- **2026-12-02: v3 session 1.5b done, company job-board sources (branch
+  `v3-s1.5b-company-sources`).** Section 1.5 is ticked (1.5a and 1.5b both done).
+  - **New sources**, one module each, with a pure `parse(payload, slug, company)` and
+    synthetic fixtures shaped like live payloads checked today:
+    `sources/greenhouse.py` (`boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true`),
+    `sources/lever.py` (`api.lever.co/v0/postings/{slug}?mode=json`) and
+    `sources/ashby.py` (`api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true`).
+    `apply_url` is the company's application page: Greenhouse `absolute_url` (sometimes the
+    company's own careers site with `gh_jid`), Lever `applyUrl`, Ashby `applyUrl`. `url` is
+    the posting page, so the job id is stable.
+  - **Location mapping** (`_util.remote_location`, pure, tested): a job in Pakistan is kept
+    whatever its workplace type; otherwise only remote jobs are kept and on-site or hybrid
+    jobs are dropped in the parser. Lever `workplaceType` and Ashby `workplaceType` decide
+    (Ashby's `isRemote` is also true for hybrid jobs, so it is only the fallback); Greenhouse
+    has no structured field, so its location text decides ("Remote", "Home based",
+    "Anywhere", ...). All places (Lever `allLocations`, Ashby primary + secondary) are joined
+    into `location`, and a remote job whose text doesn't say so gets a "Remote: " prefix.
+    `location_restrictions` stays empty, so the existing text rules in `filters.py` judge the
+    region ("Remote, United States" is dropped there). `filters.mentions_pakistan` is shared.
+  - **Failure isolation:** `sources/_boards.py` runs each company's board in turn with a
+    0.5 s pause on the shared `net.py` session, logs a failing slug by name and error type and
+    skips it; only "every board failed" raises (recorded as a source error).
+  - **Company list:** `jobagent/sources/companies.toml` (`slug = "Company name"` under
+    `[greenhouse]`, `[lever]`, `[ashby]`), 35 boards, each checked to answer 200 with open jobs
+    today. Greenhouse (13): Motive, Careem, DigitalOcean (Pakistan teams), Canonical, GitLab,
+    Grafana Labs, Mozilla, Wikimedia, Tailscale, Bitwarden, Sourcegraph, Netlify, Turing.
+    Lever (4): Educative, Binance, Toptal, JumpCloud. Ashby (18): n8n, Zapier, Supabase,
+    PostHog, Linear, Sentry, Airbyte, Kraken, ElevenLabs, Resend, Docker, ClickHouse, Oyster,
+    Help Scout, Paddle, Kong, Alchemy, HackerOne. Dropped as dead or empty: the old list's
+    zapier/rippling/plaid/loom/dbt on Greenhouse, and many guessed slugs. Left out on purpose:
+    large boards with almost no remote roles (Anthropic, Cloudflare, Elastic, Scale AI,
+    Palantir) and Speechify (500+ near-identical "Remote" listings).
+  - **Registry order:** `greenhouse, lever, ashby, hn, himalayas`, so in-run dedupe keeps
+    the direct link.
+  - **Feature flag:** `SKIP_SOURCES` (comma-separated names) in `config.py`, `.env.example`
+    and the daily workflow (from an optional repo variable). No new secrets.
+  - **Live estimate (parsers + filters only, no scoring, 2026-12-02):** Greenhouse 1028
+    remote/Pakistan jobs parsed, 123 pass the filters (Canonical 100, Motive 9); Lever 72
+    parsed, 6 pass (Educative 5); Ashby 735 parsed, 47 pass (Supabase 39). About 176 more jobs
+    reach the scorer on the first run, then only new postings. Fetching all 35 boards took
+    about 45 s. Gemini budget: the 200-per-run cap still holds; the first backlog may take an
+    extra day.
+  - 464 tests pass. Not run here: the live `--dry-run` (a later verify step does it).
+  - **Not added (owner's call):** Workable, SmartRecruiters, Recruitee boards, and the
+    Arbeitnow and Jobicy aggregators, which need a real-browser Apply check first.
+  - Verified by the orchestrator: 464 tests pass; local `--dry-run --limit 5` passes (per
+    source: greenhouse=1028, lever=72, ashby=735, hn=75, himalayas=379; 383 new after filters;
+    47 duplicates resolved to the direct link). Owner decisions after 1.5b: **keep Himalayas**
+    (main source of Pakistan-eligible jobs, read last) and **keep Canonical**.
+- **2026-12-02: orchestrator handoff after sessions 1, 1.5a and 1.5b.** Sessions 1 and 1.5 are
+  merged and ticked; session 1's live check passed (a manual Actions run posted the header and 3
+  threaded briefs, confirmed by the owner). Next is **session 2 (emoji reactions → Sheet)**:
+  start a fresh session with the section 0c prompt. Open items for the owner: the schedule is
+  still 8–14 hours late (options A–D were offered on 2026-12-01; the owner chose to decide
+  later); the untracked `ROADMAP.md` copy in the main checkout can be deleted now that `main`
+  has it (ask first). Workflow tip: subagents should run tests with
+  `.claude/worktrees/v3-s1/.venv/bin/python -m pytest` from their worktree root, since new
+  worktrees have no venv of their own.

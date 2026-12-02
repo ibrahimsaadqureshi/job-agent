@@ -255,6 +255,11 @@ def title_region_lock(title: str) -> bool:
     return not (_PAKISTAN.search(title) or _WORLDWIDE.search(title) or _ASIA.search(title) or _EMEA.search(title))
 
 
+def mentions_pakistan(text: str) -> bool:
+    """True when the text names Pakistan, one of its main cities, or PKT."""
+    return bool(_PAKISTAN.search(text))
+
+
 def location_rule(job: Job) -> str | None:
     """Why the location passes ("worldwide", "asia", ...), or None when the job is region-locked."""
     if job.location_restrictions:

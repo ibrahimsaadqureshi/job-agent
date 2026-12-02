@@ -88,6 +88,13 @@ def test_production_run_tracks_and_sends_with_sheet_link(production, capsys):
     assert "sheet123" not in out
 
 
+def test_skip_sources_flag_leaves_a_source_out(production, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "load_settings", lambda: cli.Settings(**PROD, skip_sources=("fake",)))
+    assert cli.main(["run"]) == 0
+    assert production.tracker.rows == []
+    assert "sources=0" in capsys.readouterr().out
+
+
 def test_production_crash_sends_type_only_failure_and_exits_nonzero(production, capsys):
     class Boom(Exception):
         pass

@@ -28,11 +28,12 @@ def by_title(jobs, title):
 
 
 def test_registry_order_and_protocol():
-    assert [s.name for s in sources.ALL_SOURCES] == ["himalayas", "hn"]
+    # companies' own boards first, so dedupe keeps the direct apply link
+    assert [s.name for s in sources.ALL_SOURCES] == ["greenhouse", "lever", "ashby", "hn", "himalayas"]
     for s in sources.ALL_SOURCES:
         assert isinstance(s, Source)
         assert s.label
-    assert [s.name for s in sources.get_sources(["hn", "himalayas"])] == ["himalayas", "hn"]
+    assert [s.name for s in sources.get_sources(["himalayas", "hn"])] == ["hn", "himalayas"]
 
 
 # --- Himalayas ------------------------------------------------------------------------
