@@ -875,7 +875,7 @@ Never paste a key into a chat. Open the file with
     `~/.config/job-agent/master_resume.yaml`: 2 experiences, 3 projects, 13 bullets, 31
     skills, 0 education (the PDF text has no education section; add it by hand if wanted);
     1 skill tag left out as not shown by the PDF. Waiting for the owner's review.
-  - Gemini requests added: +1 one-off for `resume init`; 0 per day in 3a. 598 tests pass.
+  - Gemini requests added: +1 one-off for `resume init`; 0 per day in 3a. 612 tests pass.
   - **Next (3b):** render the one-page PDF (Typst first), upload into the job's thread,
     triggers (daily top N and 📄 via the session 2 hook, `resume_sent` column),
     `python -m jobagent resume --id`, wiring the tailoring LLM call into the daily run, and
