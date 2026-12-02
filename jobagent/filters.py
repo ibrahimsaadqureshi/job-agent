@@ -348,9 +348,6 @@ def required_years(text: str) -> int | None:
     return max(found) if found else None
 
 
-# --- The stage ------------------------------------------------------------------------
-
-
 # --- Free to apply --------------------------------------------------------------------
 
 _GATED_HOSTS = ("linkedin.com", "lnkd.in", "workatastartup.com")
@@ -372,6 +369,9 @@ def gated_apply_link(url: str) -> bool:
     if any(on(d) for d in _GATED_HOSTS):
         return True
     return on("ycombinator.com") and bool(_YC_JOBS.match(parts.path))
+
+
+# --- The stage ------------------------------------------------------------------------
 
 
 def evaluate(job: Job) -> Verdict:
