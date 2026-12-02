@@ -196,6 +196,37 @@ hours in Actions) updates its row in the Sheet. The header message carries a rem
 - A message whose reactions can't be read is logged by error type and retried next sync.
   Status changes call a small hook (`sync.on_status_change`) that later features plug into.
 
+## Tailored resumes (in progress)
+
+Rule: tailoring changes emphasis, never claims. Part 3a (built) holds the master resume and
+the checker; part 3b will render one-page PDFs and post them into a job's thread.
+
+- **Master resume:** `~/.config/job-agent/master_resume.yaml` (outside the repo; another path
+  can be set as `master_resume_path` in `config.toml`). It lists every claim a tailored resume
+  may make: experience (employer, title, dates, and bullets, each with an `id` and the
+  `skills` it shows), projects in the same layout, a `skills` list and education. It holds no
+  contact details: those go on one line in `RESUME_CONTACT` and are added only when a resume
+  is rendered. In CI the `MASTER_RESUME` secret holds the same YAML
+  (`scripts/setup_secrets.sh` copies it from the file).
+- **`python -m jobagent resume init`** drafts that file from your resume PDF with one LLM
+  request, for you to review. The PDF text is contact-stripped first. Code keeps a bullet
+  only if it closely follows the PDF text (every number included), a skill only if the PDF
+  names it, and a bullet's skill tag only if the bullet or the skills list names it; it
+  prints how many it left out. Bullet ids are made by code. It never overwrites an existing
+  file unless you pass `--force`, and it prints counts only.
+- **Tailoring prompt** (`prompts/tailor.txt`): the job text is untrusted and quoted. The
+  model returns a 1–2 line summary, the chosen bullet ids in order, optional light
+  rewordings, and the order of the skills.
+- **The code checker** (`resume/checker.py`, pure and tested) decides what may appear:
+  - every bullet must name a real `source_id` from the master;
+  - every number in a rewording (digits or words like "three", and words like "thousands")
+    must appear in its source bullet, so a changed count, percentage or year is caught;
+  - any tool or skill term not in the source bullet or the master vocabulary (the skills
+    list plus every bullet's skills) rejects the rewording, and the original text is used;
+  - employer, title, dates and education are always copied from the master by code;
+  - the summary passes the same term and number check against the whole master, or is left out.
+- `RESUMES=0` turns tailored resumes off.
+
 ## Privacy and secrets
 
 The repo and its Actions logs are public, so the design assumes everything printed is read
@@ -259,6 +290,7 @@ python -m jobagent run [--dry-run | --local] [--no-llm] [--limit N] [--sources a
 python -m jobagent sync [--dry-run]  # emoji reactions -> the Sheet's status
 python -m jobagent setup-sheet     # one-time Sheet formatting
 python -m jobagent profile         # print the contact-stripped profile (for the secret)
+python -m jobagent resume init [--force]  # draft ~/.config/job-agent/master_resume.yaml from the PDF
 python -m jobagent sources         # list the boards
 ```
 
@@ -318,13 +350,15 @@ jobagent/
   scorer.py       batching, validation, caps, drafts
   llm/            Gemini, GitHub Models and Ollama providers + the fallback chain
   brief.py        job briefs and the evidence check against the profile
-  prompts/        score.txt, draft.txt, brief.txt
+  prompts/        score.txt, draft.txt, brief.txt, tailor.txt, resume_init.txt
   profile.py      resume text extraction and contact stripping
   sheet.py        Google Sheet tracker and setup-sheet
   reactions.py    emoji reactions -> status rules (pure)
   sync.py         the reaction sync: Slack reactions -> the Sheet, plus the status-change hook
   slack.py        Block Kit digest and failure notice (webhook), escaping and limits
   slack_bot.py    the bot: header message, a thread per top job, reading reactions
+  resume/         master resume schema (master.py), `resume init` (draft.py), the tailoring
+                  reply (tailor.py) and the code checker (checker.py)
   config.py       every setting in one place
 tests/            pytest suites, fixtures and fakes
 ```
