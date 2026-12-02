@@ -260,7 +260,7 @@ new columns are filled for new rows; the webhook path still works; the tests pas
 
 ---
 
-## 1.5 Direct-apply sources  ☐
+## 1.5 Direct-apply sources  ☑
 
 Added 2026-12-01, after the orchestrator had started session 1. It runs **after session 1 is
 merged**, because it changes the same files (`slack.py`, the new bot notifier, `digest.py`,
