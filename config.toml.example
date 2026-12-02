@@ -2,3 +2,6 @@
 
 # Absolute path to your resume PDF. Contact lines are stripped before any text reaches an LLM.
 resume_path = "/path/to/your/resume.pdf"
+
+# Where `python -m jobagent resume init` writes the master resume (default shown).
+# master_resume_path = "~/.config/job-agent/master_resume.yaml"

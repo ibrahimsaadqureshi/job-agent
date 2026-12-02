@@ -5,6 +5,7 @@ JOBAGENT_HOME (default ~/.config/job-agent/), so it survives new clones and work
 
     ~/.config/job-agent/.env          secrets (same names as .env.example)
     ~/.config/job-agent/config.toml   local-only settings, e.g. resume_path
+    ~/.config/job-agent/master_resume.yaml   the master resume (`python -m jobagent resume init`)
     ~/.config/job-agent/state/        --local / --dry-run run state
 
 In GitHub Actions the same secrets arrive as environment variables. Real environment
@@ -21,6 +22,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 USER_DIR = Path(os.environ.get("JOBAGENT_HOME", "~/.config/job-agent")).expanduser()
 STATE_DIR = USER_DIR / "state"
+DEFAULT_MASTER_RESUME = USER_DIR / "master_resume.yaml"
 
 
 @dataclass(frozen=True)
@@ -34,9 +36,14 @@ class Settings:
     slack_channel_id: str = ""  # the digest channel's id (the bot must be invited to it)
     candidate_profile: str = ""
     github_token: str = ""  # GitHub Models fallback; CI passes the built-in GITHUB_TOKEN
+    # The master resume YAML's content, for CI. Locally the file at master_resume_path is read.
+    master_resume: str = ""
+    # One plain contact line ("Name | email | phone | links"), added only when a resume is rendered.
+    resume_contact: str = ""
 
     # Local-only
     resume_path: str = ""
+    master_resume_path: str = str(DEFAULT_MASTER_RESUME)
 
     # Behaviour
     llm_provider: str = "gemini"  # gemini | github | ollama
@@ -135,7 +142,10 @@ def load_settings(
         slack_channel_id=env.get("SLACK_CHANNEL_ID", "").strip(),
         candidate_profile=env.get("CANDIDATE_PROFILE", "").strip(),
         github_token=(env.get("GITHUB_MODELS_TOKEN", "") or env.get("GITHUB_TOKEN", "")).strip(),
+        master_resume=env.get("MASTER_RESUME", "").strip(),
+        resume_contact=env.get("RESUME_CONTACT", "").strip(),
         resume_path=str(local.get("resume_path", "")).strip(),
+        master_resume_path=str(local.get("master_resume_path", "")).strip() or str(DEFAULT_MASTER_RESUME),
         llm_provider=env.get("LLM_PROVIDER", "gemini").strip().lower() or "gemini",
         gemini_model=env.get("GEMINI_MODEL", "").strip() or Settings.gemini_model,
         gemini_backup_model=_backup_model(env.get("GEMINI_BACKUP_MODEL", "")),

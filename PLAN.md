@@ -826,3 +826,58 @@ Never paste a key into a chat. Open the file with
   - **Live check still pending:** react ✅ on a job message, run the "Reaction sync" workflow
     manually (or `python -m jobagent sync --dry-run` locally first), and check the row's status
     changes; then edit a status by hand and confirm the next sync leaves it.
+- **2026-12-02: session 2 live check passed.** A ✅ reaction on a job message changed that
+  row's status to `applied` after a manual "Reaction sync" run; a status edited by hand in the
+  Sheet survived the next sync and was then restored.
+- **2026-12-02: v3 session 3, part 3a done: master resume schema, `resume init`, code checker
+  (branch `v3-s3a-resume-schema`).**
+  - **Master schema** (`jobagent/resume/master.py`): experience → employer, title, location,
+    start, end and bullets (each with an `id` and the `skills` it shows); projects in the same
+    layout (name instead of employer/title); a `skills` list; education (school, degree, dates,
+    details). Validation names fields, never values; rejects unknown keys, contact keys
+    (`name`, `email`, … → "belongs in RESUME_CONTACT"), contact details inside any text
+    (`profile.has_contact`), bad or duplicate bullet ids, and a master with no bullets.
+    `load_master` reads `MASTER_RESUME` if set (CI), else the file at `master_resume_path`
+    (default `~/.config/job-agent/master_resume.yaml`).
+  - **`python -m jobagent resume init [--force]`** (`resume/draft.py`, prompt
+    `resume_init.txt`): contact-stripped PDF text → one LLM request (the usual chain, JSON
+    schema, one retry then the next provider) → code checks: a bullet is kept only if it
+    closely follows the PDF text (`brief.supported`, now with a line window, numbers
+    included), a skill only if the PDF names it, a bullet's skill tag only if its bullet or
+    the skills list names it, and employer, title, dates, location, project name, school,
+    degree and education lines only if the PDF text shows them as written (an entry missing
+    a required one is left out and counted); ids are made by code → validated by the schema
+    → written with mode 600, never over an existing file without `--force`. Prints counts
+    only.
+  - **Tailoring prompt** (`prompts/tailor.txt`, honesty rules from `draft.txt`, job text
+    quoted as untrusted) and `resume/tailor.py`: `TAILOR_SCHEMA` and `parse_tailor` (summary,
+    `bullets: [{source_id, rewording}]`, `skills`); extra keys such as dates are ignored.
+    Not called yet: 3b wires the LLM call.
+  - **Code checker** (`resume/checker.py`, pure, test-first): real `source_id`s only (unknown
+    and repeated ids dropped and counted); a rewording is used only if its numbers (digits,
+    number words up to ninety, quantity words such as half, doubled, twice, thousands) all
+    appear in the source bullet, every word is in the source bullet, the master vocabulary
+    or a short list of common English and resume words (so invented tools are caught in any
+    case or position, multi-word skills included), it holds no contact details and is at
+    most ~1.5× the source length; otherwise the original text is used. Employer, title,
+    location, dates and education are copied from the master by code. Every experience entry
+    stays (first bullet if none was picked); projects appear only when picked. The summary
+    passes the same word and number check against the whole master or is dropped. Skills:
+    the reply's order of master skills, then the rest. A `CheckReport` holds counts for 3b's
+    "what changed" note. Tests cover invented skills, changed numbers and changed dates.
+  - **Config:** `MASTER_RESUME` and `RESUME_CONTACT` (used only when rendering, in 3b) in
+    `config.py`, `.env.example` and `scripts/setup_secrets.sh` (MASTER_RESUME is copied from
+    the master file when it exists; RESUME_CONTACT is optional). `master_resume_path` in
+    `config.toml`.
+  - **New dependency:** `pyyaml>=6.0` (core dependencies), for the master YAML. PDF text
+    extraction reuses the existing `pypdf` extra.
+  - **Owner's draft:** `resume init` ran once live and wrote
+    `~/.config/job-agent/master_resume.yaml`: 2 experiences, 3 projects, 13 bullets, 31
+    skills, 0 education (the PDF text has no education section; add it by hand if wanted);
+    1 skill tag left out as not shown by the PDF. Waiting for the owner's review.
+  - Gemini requests added: +1 one-off for `resume init`; 0 per day in 3a. 612 tests pass.
+  - **Next (3b):** render the one-page PDF (Typst first), upload into the job's thread,
+    triggers (daily top N and 📄 via the session 2 hook, `resume_sent` column),
+    `python -m jobagent resume --id`, wiring the tailoring LLM call into the daily run, and
+    the `RESUMES` feature flag together with the code that reads it.
+    Session 3's box is ticked by 3b.

@@ -1,0 +1,21 @@
+Turn the resume text below into structured JSON. You are copying, not writing: keep the candidate's own words.
+
+RESUME TEXT (contact details removed; it may be in any order, and lines may wrap):
+<<<
+{resume}
+>>>
+
+Return one JSON object with exactly these keys:
+- "experience": every job, most recent first. Each: "employer", "title", "location" ("" if none), "start" and "end" as written in the resume (e.g. "Mar 2022", "Present"; "" if none), and "bullets".
+- "projects": every project, same layout but "name" instead of employer and title, and "start"/"end" ("" if none).
+- "bullets" (in jobs and projects): each is {"text": ..., "skills": [...]}.
+  - "text": the bullet copied from the resume word for word. Join a bullet that wraps over several lines into one line. Don't shorten, merge, split or improve bullets.
+  - "skills": the tools, languages, platforms and methods that the bullet's own text names, spelled as in the resume. [] if it names none.
+- "skills": every skill, tool, language and platform the resume lists, spelled as in the resume, one per item.
+- "education": each degree. "school", "degree", "start" and "end" as written ("" if none), and "details" (honours, grades, relevant coursework lines, as written; [] if none).
+
+Rules:
+- Only copy what the resume states. Never add skills, numbers, dates, employers, titles, degrees or results, and never infer a skill a bullet doesn't name.
+- Keep every number exactly as written.
+- Leave out the name, email, phone, address and links, and any "The candidate" placeholder line.
+- Leave out a summary or objective paragraph; it is not a bullet.

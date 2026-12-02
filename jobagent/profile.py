@@ -57,6 +57,15 @@ def _looks_like_name(line: str) -> bool:
     return all(re.fullmatch(r"[A-Za-z][A-Za-z.'-]*", w) for w in words)
 
 
+def has_contact(text: str) -> bool:
+    """True if the text holds an email address, a link, a bare domain or a phone number."""
+    if _EMAIL.search(text) or _URL.search(text):
+        return True
+    if any(m.group(0).lower() not in _TECH_NAMES for m in _DOMAIN.finditer(text)):
+        return True
+    return any(sum(ch.isdigit() for ch in m.group(0)) >= 9 for m in _PHONE.finditer(text))
+
+
 def strip_contacts(text: str, *, strip_name: bool = True) -> str:
     """Remove contact details from resume text.
 
@@ -122,9 +131,10 @@ def extract_pdf_text(path: Path) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def load_profile(settings: Settings) -> str:
-    """Contact-stripped profile text: CANDIDATE_PROFILE if set, else the resume PDF."""
-    if settings.candidate_profile:
+def load_profile(settings: Settings, *, prefer_pdf: bool = False) -> str:
+    """Contact-stripped profile text: CANDIDATE_PROFILE if set, else the resume PDF.
+    prefer_pdf reads the PDF first when resume_path is set (`resume init`)."""
+    if settings.candidate_profile and not (prefer_pdf and settings.resume_path):
         # Already stripped by `jobagent profile`; strip contact details again just in case,
         # but leave the first line alone (it is no longer a name).
         return strip_contacts(settings.candidate_profile, strip_name=False)
