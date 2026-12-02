@@ -205,6 +205,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             require(settings, SHEET_SETTINGS, "a production run", slack=True)
         notifier = build_notifier(settings, mode)
         sources = source_registry.get_sources(args.sources.split(",") if args.sources else None)
+        sources = [s for s in sources if s.name not in settings.skip_sources]
         chain = build_chain(settings, args.no_llm)
         scorer = build_scorer(settings, chain)
         briefer = build_briefer(settings, chain, mode)

@@ -67,3 +67,9 @@ def test_slack_bot_settings_and_brief_flag(tmp_path):
     assert s.slack_bot_token == "xoxb-1"
     assert s.brief_top_n == 0
     assert load_settings(env={"SLACK_BOT_TOKEN": "xoxb-1"}, local_config=tmp_path / "x.toml").slack_bot_ready is False
+
+
+def test_skip_sources_flag(tmp_path):
+    assert load_settings(env={}, local_config=tmp_path / "x.toml").skip_sources == ()
+    s = load_settings(env={"SKIP_SOURCES": " Greenhouse, ashby ,"}, local_config=tmp_path / "x.toml")
+    assert s.skip_sources == ("greenhouse", "ashby")

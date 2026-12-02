@@ -56,6 +56,9 @@ class Settings:
     # Feature flag: how many top jobs get their own Slack message with a brief and the draft
     # note in its thread (bot only). One brief request each. 0 turns briefs off.
     brief_top_n: int = 3
+    # Feature flag: source names to leave out of every run, e.g. ("greenhouse", "ashby").
+    # SKIP_SOURCES is comma-separated; CI reads it from the repo variable of the same name.
+    skip_sources: tuple[str, ...] = ()
 
     @property
     def sheet_url(self) -> str:
@@ -135,4 +138,5 @@ def load_settings(
         description_chars=_int(env, "DESCRIPTION_CHARS", 1000),
         max_scored_per_run=_int(env, "MAX_SCORED_PER_RUN", 200),
         brief_top_n=max(0, _int(env, "BRIEF_TOP_N", 3)),
+        skip_sources=tuple(n.strip().lower() for n in env.get("SKIP_SOURCES", "").split(",") if n.strip()),
     )
