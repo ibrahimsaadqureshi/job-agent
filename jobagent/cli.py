@@ -11,6 +11,8 @@ Run modes:
   sync --dry-run  read Slack and the Sheet, print what would change; write nothing.
   setup-sheet     one-time look for the Sheet's Jobs tab (safe to run again).
   profile         print the contact-stripped profile, for the CANDIDATE_PROFILE secret.
+  resume init     draft the master resume YAML from the resume PDF (resume/draft.py), for
+                  the owner to review. Never overwrites it without --force.
 
 Logs and printed output are counts only: in GitHub Actions they are public.
 """
@@ -21,6 +23,7 @@ import argparse
 import logging
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 from jobagent import sources as source_registry
 from jobagent.config import STATE_DIR, Settings, load_settings
@@ -369,6 +372,34 @@ def cmd_profile(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_resume_init(args: argparse.Namespace) -> int:
+    from jobagent.resume import draft as draft_mod
+    from jobagent.resume.master import master_path
+
+    settings = load_settings()
+    path = master_path(settings)
+    shown = str(path).replace(str(Path.home()), "~", 1)
+    if path.exists() and not args.force:
+        print(f"error: {shown} already exists. Review it, or use --force to replace it.", file=sys.stderr)
+        return 2
+    try:
+        text = profile_mod.load_profile(settings, prefer_pdf=True)
+        chain = build_chain(settings, no_llm=False)
+        master, report = draft_mod.draft_master(chain, text)
+        draft_mod.write_master(path, master, force=args.force)
+    except (profile_mod.ProfileError, SetupError, draft_mod.DraftError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    counts = ", ".join(f"{n} {name}" for name, n in master.counts().items())
+    print(f"Wrote the draft master resume to {shown}: {counts}.")
+    print(
+        f"Left out because the PDF text doesn't show them: {report.bullets_dropped} bullets, "
+        f"{report.skills_dropped} skills or skill tags."
+    )
+    print("Open the file, check every line, and fix or add what is missing.")
+    return 0
+
+
 def cmd_sources(args: argparse.Namespace) -> int:
     srcs = source_registry.get_sources()
     if not srcs:
@@ -404,6 +435,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_prof = sub.add_parser("profile", help="print the contact-stripped profile for the CANDIDATE_PROFILE secret")
     p_prof.set_defaults(func=cmd_profile)
+
+    p_resume = sub.add_parser("resume", help="tailored resumes")
+    resume_sub = p_resume.add_subparsers(dest="resume_command", required=True)
+    p_init = resume_sub.add_parser("init", help="draft the master resume YAML from your resume PDF")
+    p_init.add_argument("--force", action="store_true", help="replace an existing master resume file")
+    p_init.set_defaults(func=cmd_resume_init)
 
     p_src = sub.add_parser("sources", help="list registered sources")
     p_src.set_defaults(func=cmd_sources)
