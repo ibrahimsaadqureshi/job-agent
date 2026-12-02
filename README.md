@@ -61,7 +61,7 @@ flowchart TD
 | Board | Feed | Attribution |
 |---|---|---|
 | Company job boards on [Greenhouse](https://www.greenhouse.com), [Lever](https://www.lever.co) and [Ashby](https://www.ashbyhq.com) | Each company's public job-board API, for the companies in `jobagent/sources/companies.toml` | Each job links to the company's own application page, credited "via Greenhouse", "via Lever" or "via Ashby". Only remote jobs and jobs in Pakistan are read; on-site and hybrid jobs elsewhere are skipped. These come first, so a job also on HN or Himalayas keeps the direct link. |
-| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas apply link and is credited "via Himalayas". Its Apply currently asks for a free Himalayas sign-up and its data has no employer link; it stays for now as the main source of Pakistan-eligible jobs, to be revisited once direct company sources are added. |
+| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas apply link and is credited "via Himalayas". Its Apply currently asks for a free Himalayas sign-up and its data has no employer link; it is kept as the main source of Pakistan-eligible jobs and is read last, after the company boards and HN, so a job found on both keeps the direct link. |
 | [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the first employer link in the post (or the HN comment when it has none), credited "via HN Who is hiring". Posts whose only links are LinkedIn or YC Work at a Startup are dropped. |
 
 Only public APIs and feeds are used. Nothing is scraped, and there's no login anywhere.
