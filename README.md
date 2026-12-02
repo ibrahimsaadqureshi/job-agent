@@ -55,6 +55,8 @@ flowchart TD
 5. **Track** every scored job as a new row in the Sheet, and **send** one digest to Slack.
 6. **Brief** the top 3 (`BRIEF_TOP_N`) and post each as its own Slack thread (bot only, see
    below). The message's timestamp goes in the Sheet's `slack_ts` column.
+7. **Sync** every 2 hours: emoji reactions on those job messages update the row's `status`
+   (see "Emoji reactions → Sheet" below).
 
 ## Sources and attribution
 
@@ -162,6 +164,38 @@ exactly as before.
   header automatically; if you added columns of your own after `id`, the two new columns are
   inserted before yours and yours move right.
 
+## Emoji reactions → Sheet
+
+React to a job's own Slack message and the next sync (`python -m jobagent sync`, every 2
+hours in Actions) updates its row in the Sheet. The header message carries a reminder:
+"React to a job message: ✅ applied · 👎 skip · 🎤 interview · 📄 resume".
+
+| Reaction | Effect |
+|---|---|
+| ✅ | status `applied` |
+| 👎 | status `skipped` |
+| 🎤 | status `interviewing` |
+| ❌ | status `rejected` |
+| 🎉 | status `offer` |
+| 📄 | recorded only (tailored resumes come later) |
+| 📨 | recorded only (email drafts come later) |
+
+- **Furthest stage wins** when several are present: offer > interviewing > applied >
+  rejected > skipped.
+- **Your hand edits stay.** A new column at the end, `reactions_seen`, records the
+  reactions found at the last sync. A sync changes `status` only when the stage your
+  reactions point to has moved since then, so a status you type into the Sheet is not
+  undone, and adding 📄 or a lower-stage emoji never overrides it. Removing every status
+  emoji leaves the status as it is.
+- **Scope:** rows from the last 30 days that have a `slack_ts`. One `reactions.get` per row
+  (Retry-After is honoured), one read and one batched write of the Sheet per sync, touching
+  only `status` and `reactions_seen`. No LLM calls.
+- `python -m jobagent sync --dry-run` reads Slack and the Sheet and prints the counts of
+  what would change, writing nothing (not even a header upgrade).
+- `REACTION_SYNC=0` (a repo variable in Actions) turns the sync and the header reminder off.
+- A message whose reactions can't be read is logged by error type and retried next sync.
+  Status changes call a small hook (`sync.on_status_change`) that later features plug into.
+
 ## Privacy and secrets
 
 The repo and its Actions logs are public, so the design assumes everything printed is read
@@ -222,6 +256,7 @@ Section 6 of [PLAN.md](PLAN.md) has the click-by-click version of step 2.
 
 ```
 python -m jobagent run [--dry-run | --local] [--no-llm] [--limit N] [--sources a,b] [-v]
+python -m jobagent sync [--dry-run]  # emoji reactions -> the Sheet's status
 python -m jobagent setup-sheet     # one-time Sheet formatting
 python -m jobagent profile         # print the contact-stripped profile (for the secret)
 python -m jobagent sources         # list the boards
@@ -246,9 +281,12 @@ Tuning lives in environment variables: `SCORE_THRESHOLD` (default 70), `DIGEST_M
   (the first one at `0 3` was dropped). A small `check` job skips the backup when a run
   already succeeded that day, so there's one digest a day. Plus a manual **Run workflow**
   button with an optional `--limit`. A concurrency group stops two runs overlapping; 30-minute timeout.
+- **[`sync.yml`](.github/workflows/sync.yml):** the reaction sync, every 2 hours at
+  `23 */2 * * *`, plus a manual button with a dry-run option. It shares `daily.yml`'s
+  concurrency group, so the two never write the Sheet at the same time.
 - **[`keepalive.yml`](.github/workflows/keepalive.yml):** GitHub disables scheduled
   workflows in public repos after 60 days without activity. Twice a month this re-enables
-  both scheduled workflows through the REST API, which resets that counter, with no dummy
+  the scheduled workflows through the REST API, which resets that counter, with no dummy
   commits.
 - **[`tests.yml`](.github/workflows/tests.yml):** pytest on every push and pull request.
 
@@ -283,8 +321,10 @@ jobagent/
   prompts/        score.txt, draft.txt, brief.txt
   profile.py      resume text extraction and contact stripping
   sheet.py        Google Sheet tracker and setup-sheet
+  reactions.py    emoji reactions -> status rules (pure)
+  sync.py         the reaction sync: Slack reactions -> the Sheet, plus the status-change hook
   slack.py        Block Kit digest and failure notice (webhook), escaping and limits
-  slack_bot.py    the bot: header message, then a thread per top job
+  slack_bot.py    the bot: header message, a thread per top job, reading reactions
   config.py       every setting in one place
 tests/            pytest suites, fixtures and fakes
 ```

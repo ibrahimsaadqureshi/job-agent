@@ -290,8 +290,9 @@ One tab, `Jobs`, with columns:
 (`category` is `stack`, `automation` or `tech-entry`.)
 
 That's your 11 columns plus `category` and a hidden `id` for dedupe.
-- `status` starts as `new`. The pipeline only **appends**: it never edits existing rows, so
-  your changes to status (applied / skipped / interviewing) are safe.
+- `status` starts as `new`. The daily pipeline only **appends**. Since v3 session 2 the
+  reaction sync also writes `status` (and its own marker columns) from emoji reactions, but
+  only when the reactions moved since the last sync, so your hand edits to status stay safe.
 - Auth uses a **Google Cloud service account** with the Sheets API enabled. It's free and
   needs no billing. You share the Sheet with the service account's email.
 - I'll add conditional formatting on score and a filter view once, by hand or with a setup
@@ -791,3 +792,37 @@ Never paste a key into a chat. Open the file with
   has it (ask first). Workflow tip: subagents should run tests with
   `.claude/worktrees/v3-s1/.venv/bin/python -m pytest` from their worktree root, since new
   worktrees have no venv of their own.
+- **2026-12-02: v3 session 2 done, emoji reactions → Sheet (branch `v3-s2-reactions`).**
+  - **Pure rules** (`reactions.py`, test-first): ✅ applied · 👎 skipped · 🎤 interviewing ·
+    ❌ rejected · 🎉 offer; 📄 (`resume`) and 📨 (`email`) are recorded only. Skin tones and
+    aliases (`thumbsdown`, ✔️) count as the base emoji. Furthest stage wins (offer >
+    interviewing > applied > rejected > skipped).
+  - **Hand edits stay:** new column `reactions_seen` (appended at the end of `SHEET_COLUMNS`)
+    holds the reaction words seen at the last sync, e.g. `applied,resume`. Same set: no write.
+    Different set: `reactions_seen` is rewritten, and `status` changes only when the stage the
+    reactions point to moved since last time (so adding 📄 or a lower-stage emoji never undoes
+    a hand edit; removing every status emoji keeps the status). The Sheet's current `status`
+    is read too: it is the `old` value, and a matching status is not rewritten.
+  - **Sync** (`sync.py`, pure orchestration over two new seams in `interfaces.py`,
+    `StatusTracker` and `ReactionReader`, with `MemorySheet` and `FakeReactions` fakes): rows
+    from the last 30 days with a `slack_ts`; one read and one batched RAW write of the Sheet
+    by id, touching only `status` and `reactions_seen` (`sheet.UPDATABLE_COLUMNS`; `mark` is
+    now a one-column `update`). After the write succeeds, `on_status_change(row, old, new)`
+    runs per change (an empty hook for later sessions); a failing hook or unreadable message
+    is counted and logged by error type only.
+  - **Slack:** `SlackBotNotifier.reactions(ts)` calls `reactions.get` as a form POST (the
+    channel id never sits in a URL), sharing the retry/Retry-After/error code path with
+    `chat.postMessage`. The header's footer adds "React to a job message: ✅ applied · 👎 skip ·
+    🎤 interview · 📄 resume" when job messages follow.
+  - **CLI:** `python -m jobagent sync [--dry-run]`. Dry-run opens the Sheet read-only (no tab,
+    header or row writes; rows are read by header name, so an older header reads right) and
+    prints counts only.
+  - **Workflow:** `.github/workflows/sync.yml`, cron `23 */2 * * *` plus manual dispatch with a
+    dry-run option, same `daily-run` concurrency group as `daily.yml`; keepalive re-enables it.
+  - **Feature flag:** `REACTION_SYNC` (default on; `0` turns off the sync and the legend), in
+    `config.py`, `.env.example` and both workflows (optional repo variable). No new secrets,
+    no new dependencies, no new scopes (`reactions:read` came with session 1).
+  - Gemini requests added: 0 (no LLM calls). 518 tests pass.
+  - **Live check still pending:** react ✅ on a job message, run the "Reaction sync" workflow
+    manually (or `python -m jobagent sync --dry-run` locally first), and check the row's status
+    changes; then edit a status by hand and confirm the next sync leaves it.

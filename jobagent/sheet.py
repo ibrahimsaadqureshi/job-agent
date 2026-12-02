@@ -1,4 +1,4 @@
-"""Google Sheet tracker (M4): the permanent, append-only job list.
+"""Google Sheet tracker (M4): the permanent job list (rows appended, a few cells updated).
 
 - Auth comes from the service-account JSON string itself (GOOGLE_SERVICE_ACCOUNT_JSON),
   never from a file on disk.
