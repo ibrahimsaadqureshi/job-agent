@@ -7,13 +7,15 @@
 # `python -m jobagent profile`, then sets each secret with `gh secret set`, feeding the value
 # on stdin. Values never appear on screen, in shell history or in command arguments: the
 # script prints only "set NAME". It sets nothing if any required value is empty. Optional
-# values (the Slack bot) are set when present and skipped when empty.
+# values (the Slack bot, RESUME_CONTACT) are set when present and skipped when empty.
+# MASTER_RESUME is the content of the master resume file (`python -m jobagent resume init`),
+# set when that file exists.
 set -euo pipefail
 
 REPO="ibrahimsaadqureshi/job-agent"
 ENV_FILE="${JOBAGENT_HOME:-$HOME/.config/job-agent}/.env"
 FROM_ENV=(GEMINI_API_KEY GOOGLE_SERVICE_ACCOUNT_JSON SHEET_ID SLACK_WEBHOOK_URL)
-OPTIONAL=(SLACK_BOT_TOKEN SLACK_CHANNEL_ID)
+OPTIONAL=(SLACK_BOT_TOKEN SLACK_CHANNEL_ID RESUME_CONTACT)
 
 cd "$(dirname "$0")/.."
 if [ -x .venv/bin/python ]; then PY=.venv/bin/python; else PY=python3; fi
@@ -62,5 +64,13 @@ for name in "${OPTIONAL[@]}"; do
     echo "skipped $name (empty in $ENV_FILE)"
   fi
 done
+# The master resume file's path from config.py (config.toml's master_resume_path, or the default).
+MASTER_FILE="$("$PY" -c 'from jobagent.config import load_settings; import os; print(os.path.expanduser(load_settings().master_resume_path))')"
+if [ -s "$MASTER_FILE" ]; then
+  gh secret set MASTER_RESUME --repo "$REPO" < "$MASTER_FILE" >/dev/null
+  echo "set MASTER_RESUME"
+else
+  echo "skipped MASTER_RESUME (no master resume file; run: python -m jobagent resume init)"
+fi
 unset VALUES value
 echo "Done. Check the names (never the values) with: gh secret list --repo $REPO"

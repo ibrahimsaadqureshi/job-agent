@@ -81,3 +81,17 @@ def test_reaction_sync_flag_is_on_unless_switched_off(tmp_path):
     assert load_settings(env={"REACTION_SYNC": "1"}, local_config=cfg).reaction_sync is True
     for off in ("0", "false", "OFF", " no "):
         assert load_settings(env={"REACTION_SYNC": off}, local_config=cfg).reaction_sync is False
+
+
+def test_resume_settings(tmp_path):
+    cfg = tmp_path / "x.toml"
+    s = load_settings(env={}, local_config=cfg)
+    assert s.resumes is True and s.master_resume == "" and s.resume_contact == ""
+    assert s.master_resume_path.endswith("master_resume.yaml")
+    cfg.write_text('master_resume_path = "/tmp/m.yaml"\n', encoding="utf-8")
+    s = load_settings(
+        env={"RESUMES": "0", "MASTER_RESUME": "skills: [Go]\n", "RESUME_CONTACT": " A | a@b.c "},
+        local_config=cfg,
+    )
+    assert s.resumes is False and s.master_resume == "skills: [Go]" and s.resume_contact == "A | a@b.c"
+    assert s.master_resume_path == "/tmp/m.yaml"
