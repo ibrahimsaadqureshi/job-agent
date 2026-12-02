@@ -6,18 +6,19 @@ Rules (ROADMAP session 3):
   dropped and counted.
 - A rewording is used only if it passes `rewording_ok`; otherwise the master's original
   text is used:
-  - every number in it (digits, or number words such as "three") appears in the source bullet;
-    so do magnitude words such as "thousands", so a changed date or count is caught;
-  - every tool or skill term in it appears in the source bullet or the master vocabulary
-    (the skills list plus every bullet's skills); a term is a tech-looking word (GraphQL,
-    AWS, k8s, Node.js, C++), a capitalised word mid-sentence (Kafka, Google), or a word from
-    a list of common tools (python, docker, terraform);
+  - every number in it (digits, or number words such as "three" or "sixty") appears in the
+    source bullet; so do quantity words such as "thousands", "half", "doubled", "twice" or
+    "third", so a changed date, count or ratio is caught;
+  - every word in it comes from the source bullet or the master vocabulary (the skills list
+    plus every bullet's skills), or is a common English or resume word (and, built, led,
+    designed). So an invented tool or skill is rejected however it is written: GraphQL, k8s,
+    spark, machine learning, or a capitalised word at the start of a sentence;
   - no contact details, and not much longer than the source (light rewordings only).
 - Employer, title, location, dates and education are copied from the master by code. The
   reply has no say in them.
 - Every experience entry stays (no gaps in the timeline); one with no picked bullet keeps
   its first bullet. Projects appear only when one of their bullets was picked.
-- The summary passes the same term check, against everything the master says, and its
+- The summary passes the same word check, against everything the master says, and its
   numbers must appear in the master; if it fails, the resume has no summary.
 - Skills: the reply's order of the master's skills (master spelling), unknown names
   dropped, then the rest of the master's skills in master order.
@@ -28,25 +29,30 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from jobagent.brief import STOPWORDS
 from jobagent.profile import has_contact
 from jobagent.resume.master import Bullet, Education, Master
 from jobagent.resume.tailor import TailorReply
 
-# Common tools and skills that may appear in lower case or at the start of a sentence.
-# Words that are also ordinary English (go, rest, express, spring, swift) are left out:
-# capitalised mid-sentence they are caught anyway.
-TECH_TERMS = frozenset(
+# Words a light rewording may use without the source: function words and common resume
+# verbs. Nothing here may also name a tool or skill (go, rest, spark, swift, react are out).
+COMMON_WORDS = STOPWORDS | frozenset(
     """
-    python java javascript typescript golang kotlin scala ruby php perl rust haskell elixir
-    matlab sql nosql graphql grpc html css sass scss react angular vue svelte nextjs next.js
-    nuxt node.js nodejs django flask fastapi rails laravel .net dotnet docker kubernetes k8s
-    helm terraform ansible aws gcp azure s3 ec2 postgres postgresql mysql sqlite mongodb
-    redis elasticsearch kafka rabbitmq hadoop airflow dbt snowflake bigquery pandas numpy
-    pytorch tensorflow keras scikit sklearn llm llms openai langchain git github gitlab
-    jenkins circleci linux unix bash powershell jira figma firebase supabase vercel heroku
-    nginx websocket websockets microservices serverless agile scrum kanban tdd selenium
-    cypress jest pytest playwright tailwind bootstrap redux webpack vite flutter android ios
-    oauth jwt saml tableau excel salesforce shopify wordpress
+    about across after against along alongside among around before between both during each
+    every more most other out through toward towards under up well what when where which
+    while who within without including key end new experience year years
+    achieve achieved add added analyse analysed analyze analyzed architect architected
+    automate automated build built collaborate collaborated contribute contributed create
+    created cut debug debugged define defined deliver delivered deploy deployed design
+    designed develop developed document documented drive drove enable enabled engineer
+    engineered establish established fix fixed grew grow handle handled help helped implement
+    implemented improve improved increase increased integrate integrated introduce introduced
+    keep kept launch launched lead led maintain maintained make made manage managed mentor
+    mentored migrate migrated monitor monitored optimise optimised optimize optimized own
+    owned partner partnered plan planned produce produced provide provided rebuild rebuilt
+    reduce reduced refactor refactored resolve resolved rewrite rewrote run ran scale scaled
+    serve served set ship shipped simplify simplified streamline streamlined support
+    supported test tested work worked write wrote
     """.split()
 )
 
@@ -57,59 +63,51 @@ NUMBER_WORDS = {
         "fifteen sixteen seventeen eighteen nineteen twenty".split()
     )
 }
-NUMBER_WORDS.update({"thirty": "30", "forty": "40", "fifty": "50", "hundred": "100", "dozen": "12"})
-MAGNITUDES = frozenset({"hundred", "thousand", "million", "billion", "dozen"})
+NUMBER_WORDS.update(
+    {w: str(10 * i) for i, w in enumerate("thirty forty fifty sixty seventy eighty ninety".split(), 3)}
+)
+NUMBER_WORDS.update({"hundred": "100", "dozen": "12"})
+# Quantity words, by the stem that marks them ("doubled" -> doubl). A rewording may use one
+# only if its source does, in any form.
+QUANTITY_STEMS = {s: s for s in """
+    hundred thousand million billion trillion dozen half doubl tripl quadrupl twice thrice
+    quarter first second third fourth fifth sixth seventh eighth ninth tenth
+    """.split()} | {"halv": "half"}
 
 _TOKEN = re.compile(r"\.?[A-Za-z0-9][A-Za-z0-9+#.]*[A-Za-z0-9+#]|[A-Za-z0-9]")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _WORD = re.compile(r"[a-z]+")
-_SENTENCE_START = ".!?:;•-–—("
 
 
-def _norm(token: str) -> str:
-    return token.lower().strip(".")
+def _stem(token: str) -> str:
+    """A crude stem, so API matches APIs and build matches building. Applied to both sides."""
+    t = token.lower().strip(".")
+    if not t.isalpha():
+        return t
+    for suffix in ("ing", "ed", "es", "s"):
+        if t.endswith(suffix) and not t.endswith("ss") and len(t) - len(suffix) >= 3:
+            t = t[: -len(suffix)]
+            break
+    return t[:-1] if len(t) > 3 and t.endswith("e") else t
 
 
-def _forms(token: str) -> set[str]:
-    """A normalised token and its singular/plural forms, so API matches APIs."""
-    t = _norm(token)
-    forms = {t, t + "s"}
-    if len(t) > 3 and t.endswith("s"):
-        forms.add(t[:-1])
-    return forms
+def _stems(*texts: str) -> set[str]:
+    return {_stem(m.group(0)) for text in texts for m in _TOKEN.finditer(text)}
 
 
-def _allowed(*texts: str) -> set[str]:
-    out: set[str] = set()
-    for text in texts:
-        out.update(_norm(m.group(0)) for m in _TOKEN.finditer(text))
-    return out
-
-
-def _is_term(token: str, sentence_start: bool) -> bool:
-    if token.isdigit():
-        return False
-    if _norm(token) in TECH_TERMS or token.lower() in TECH_TERMS:
-        return True
-    if any(ch in "+#." for ch in token):
-        return True  # Node.js, C++, C#, .NET
-    if any(ch.isdigit() for ch in token) and any(ch.isalpha() for ch in token):
-        return True  # k8s, S3, EC2
-    if any(ch.isupper() for ch in token[1:]):
-        return True  # GraphQL, AWS, iOS
-    return len(token) > 1 and token[0].isupper() and not sentence_start
+_COMMON = frozenset(_stem(w) for w in COMMON_WORDS)
 
 
 def unknown_terms(text: str, allowed_text: str, vocabulary: frozenset[str]) -> list[str]:
-    """Tool/skill terms in `text` found neither in `allowed_text` nor in the vocabulary."""
-    allowed = _allowed(allowed_text, *vocabulary)
+    """Words in `text` found neither in `allowed_text`, the vocabulary nor the common words.
+    Plain numbers and number words are left to the number check."""
+    allowed = _stems(allowed_text, *vocabulary) | _COMMON
     out = []
     for m in _TOKEN.finditer(text):
         token = m.group(0)
-        before = text[: m.start()].rstrip()
-        if not _is_term(token, not before or before[-1] in _SENTENCE_START):
+        if token.isdigit() or token.lower() in NUMBER_WORDS:
             continue
-        if not (_forms(token) & allowed):
+        if _stem(token) not in allowed:
             out.append(token)
     return out
 
@@ -126,16 +124,21 @@ def numbers(text: str) -> set[str]:
     return out
 
 
-def _magnitudes(text: str) -> set[str]:
-    return {w.rstrip("s") for w in _WORD.findall(text.lower()) if w.rstrip("s") in MAGNITUDES}
+def _quantities(text: str) -> set[str]:
+    out = set()
+    for word in _WORD.findall(text.lower()):
+        if word.endswith("fold"):
+            out.add(word)  # twofold, tenfold
+        out.update(key for stem, key in QUANTITY_STEMS.items() if word.startswith(stem))
+    return out
 
 
 def _claims_ok(text: str, source: str, vocabulary: frozenset[str]) -> bool:
-    """The shared honesty test: numbers, magnitude words and terms all come from `source`
-    (terms may also come from the vocabulary), and no contact details."""
+    """The shared honesty test: numbers, quantity words and words all come from `source`
+    (words may also come from the vocabulary or the common words), and no contact details."""
     return (
         numbers(text) <= numbers(source)
-        and _magnitudes(text) <= _magnitudes(source)
+        and _quantities(text) <= _quantities(source)
         and not unknown_terms(text, source, vocabulary)
         and not has_contact(text)
     )

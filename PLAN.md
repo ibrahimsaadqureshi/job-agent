@@ -851,12 +851,14 @@ Never paste a key into a chat. Open the file with
     `bullets: [{source_id, rewording}]`, `skills`); extra keys such as dates are ignored.
   - **Code checker** (`resume/checker.py`, pure, test-first): real `source_id`s only (unknown
     and repeated ids dropped and counted); a rewording is used only if its numbers (digits,
-    number words, magnitude words) all appear in the source bullet, every tool/skill term is
-    in the source bullet or the master vocabulary, it holds no contact details and is at
+    number words up to ninety, quantity words such as half, doubled, twice, thousands) all
+    appear in the source bullet, every word is in the source bullet, the master vocabulary
+    or a short list of common English and resume words (so invented tools are caught in any
+    case or position, multi-word skills included), it holds no contact details and is at
     most ~1.5× the source length; otherwise the original text is used. Employer, title,
     location, dates and education are copied from the master by code. Every experience entry
     stays (first bullet if none was picked); projects appear only when picked. The summary
-    passes the same term and number check against the whole master or is dropped. Skills:
+    passes the same word and number check against the whole master or is dropped. Skills:
     the reply's order of master skills, then the rest. A `CheckReport` holds counts for 3b's
     "what changed" note. Tests cover invented skills, changed numbers and changed dates.
   - **Config:** `MASTER_RESUME` and `RESUME_CONTACT` (used only when rendering, in 3b) in

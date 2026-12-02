@@ -67,7 +67,7 @@ class BriefError(RuntimeError):
 # --- The evidence check --------------------------------------------------------------
 
 _WORD = re.compile(r"[a-z0-9][a-z0-9+#.]*")
-_STOPWORDS = frozenset(
+STOPWORDS = frozenset(
     "a an and the of in on at to for with by from as or is are was were be been it its this that "
     "these those my our your their i we you he she they me us using use used via into over per "
     "has have had do did can will also all any some such than then so not no".split()
@@ -92,7 +92,7 @@ def supported(evidence: str, profile: str, *, window: int = 2) -> bool:
     since PDF text wraps mid-sentence), and every number in it must appear in the profile,
     so "5 years" or "30,000 users" can't be made up.
     """
-    content = [w for w in _words(evidence) if w not in _STOPWORDS]
+    content = [w for w in _words(evidence) if w not in STOPWORDS]
     if len(content) < MIN_WORDS:
         return False
     if any(ch.isdigit() for w in content for ch in w):

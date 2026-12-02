@@ -109,6 +109,37 @@ def test_magnitude_words_need_the_source():
     assert not rewording_ok("Built a billing API in Go serving thousands of clients", NW_API, VOCAB)
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Cut p95 latency by sixty% with Redis caching across 3 services",
+        "Cut p95 latency by ninety percent with Redis caching across 3 services",
+        "Halved p95 latency with Redis caching across 3 services",
+        "Cut p95 latency by 30% and doubled throughput with Redis caching across 3 services",
+        "Cut p95 latency twice with Redis caching across 3 services",
+    ],
+)
+def test_number_and_quantity_words_need_the_source(bad):
+    assert not rewording_ok(bad, NW_CACHE, VOCAB)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Cut p95 latency by 30% with Redis and spark across 3 services",  # lowercase, unlisted
+        "Spark and Redis caching cut p95 latency by 30% across 3 services",  # sentence start
+        "Cut p95 latency by 30% with Redis caching and machine learning across 3 services",
+    ],
+)
+def test_invented_tool_rejects_rewording_however_it_is_written(bad):
+    assert not rewording_ok(bad, NW_CACHE, VOCAB)
+
+
+def test_summary_starting_with_an_invented_tool_is_dropped():
+    out = check(MASTER, reply("nw-api", summary="Spark engineer building Go services."))
+    assert out.summary == "" and out.report.summary_dropped
+
+
 def test_changed_date_in_rewording_is_rejected():
     assert not rewording_ok("Since 2019, built a billing API in Go serving 40 clients", NW_API, VOCAB)
 
@@ -130,11 +161,12 @@ def test_contact_details_in_rewording_are_rejected():
 # --- term and number helpers -----------------------------------------------------------
 
 
-def test_unknown_terms_lists_only_tech_like_words():
+def test_unknown_terms_lists_words_not_in_the_source_vocabulary_or_common_words():
     assert unknown_terms("Led migration to GraphQL and k8s on AWS", "led a migration", frozenset()) == [
         "GraphQL", "k8s", "AWS"
     ]
-    assert unknown_terms("Improved the build", "", frozenset()) == []
+    assert unknown_terms("Improved the build in three steps", "steps", frozenset()) == []
+    assert unknown_terms("Built pipelines on spark", "built pipelines", frozenset({"Spark"})) == []
 
 
 def test_numbers_normalises():

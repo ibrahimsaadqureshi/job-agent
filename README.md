@@ -219,12 +219,15 @@ the checker; part 3b will render one-page PDFs and post them into a job's thread
   rewordings, and the order of the skills.
 - **The code checker** (`resume/checker.py`, pure and tested) decides what may appear:
   - every bullet must name a real `source_id` from the master;
-  - every number in a rewording (digits or words like "three", and words like "thousands")
-    must appear in its source bullet, so a changed count, percentage or year is caught;
-  - any tool or skill term not in the source bullet or the master vocabulary (the skills
-    list plus every bullet's skills) rejects the rewording, and the original text is used;
+  - every number in a rewording (digits or words like "three" or "sixty", and quantity words
+    like "thousands", "half", "doubled" or "twice") must appear in its source bullet, so a
+    changed count, percentage, ratio or year is caught;
+  - every word in a rewording must come from the source bullet or the master vocabulary (the
+    skills list plus every bullet's skills), or be a common English or resume word ("and",
+    "led", "designed"). So an invented tool or skill (GraphQL, spark, machine learning)
+    rejects the rewording, and the original text is used;
   - employer, title, dates and education are always copied from the master by code;
-  - the summary passes the same term and number check against the whole master, or is left out.
+  - the summary passes the same word and number check against the whole master, or is left out.
 
 ## Privacy and secrets
 
