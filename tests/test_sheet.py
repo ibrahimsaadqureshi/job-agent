@@ -248,6 +248,23 @@ def test_update_refuses_columns_the_owner_or_the_job_owns(column):
     assert ws.batch_calls == []
 
 
+def test_rows_follow_the_header_so_an_older_header_with_own_columns_reads_right():
+    old = row(1).as_list()[:13] + ["my note on job 1"]
+    ws = FakeWorksheet(rows=[OLD_V2_HEADER + ["my notes"], old], col_count=14)
+    (r,) = SheetTracker(lambda: FakeSpreadsheet([ws]), read_only=True).rows()
+    assert r["id"] == row(1).id and r["reactions_seen"] == "" and r["slack_ts"] == ""
+
+
+def test_a_read_only_tracker_never_writes_not_even_the_header():
+    ws = FakeWorksheet(rows=[OLD_V2_HEADER, row(1).as_list()[:13]], col_count=13)
+    t = SheetTracker(lambda: FakeSpreadsheet([ws]), read_only=True)
+    assert [r["id"] for r in t.rows()] == [row(1).id]
+    for write in (lambda: t.update({row(1).id: {"status": "applied"}}), lambda: t.append([row(2)])):
+        with pytest.raises(SheetError):
+            write()
+    assert ws.rows[0] == OLD_V2_HEADER and ws.update_calls == ws.batch_calls == ws.append_calls == []
+
+
 def test_update_nothing_does_not_touch_the_sheet():
     ss = FakeSpreadsheet()
     tracker_for(ss).update({})

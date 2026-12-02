@@ -194,21 +194,30 @@ def _ensure_width(worksheet, ncols: int) -> None:
 class SheetTracker:
     """Tracker backed by the `Jobs` tab. Connects on first use."""
 
-    def __init__(self, spreadsheet_factory: Callable[[], Any]):
+    def __init__(self, spreadsheet_factory: Callable[[], Any], *, read_only: bool = False):
         self._factory = spreadsheet_factory
+        self._read_only = read_only  # sync --dry-run: no tab, header or row writes at all
         self._ws = None
 
     @classmethod
-    def from_settings(cls, settings) -> SheetTracker:
+    def from_settings(cls, settings, *, read_only: bool = False) -> SheetTracker:
         parse_service_account(settings.google_service_account_json)  # fail before fetching
-        return cls(lambda: open_spreadsheet(settings.google_service_account_json, settings.sheet_id))
+        return cls(lambda: open_spreadsheet(settings.google_service_account_json, settings.sheet_id), read_only=read_only)
 
     def worksheet(self):
         if self._ws is None:
-            ws = get_or_create_tab(self._factory())
-            ensure_header(ws)
-            self._ws = ws
+            if self._read_only:
+                self._ws = self._factory().worksheet(TAB_NAME)
+            else:
+                ws = get_or_create_tab(self._factory())
+                ensure_header(ws)
+                self._ws = ws
         return self._ws
+
+    def _writable(self):
+        if self._read_only:
+            raise SheetError("This run is read-only, so nothing was written to the Sheet.")
+        return self.worksheet()
 
     def seen_ids(self) -> set[str]:
         values = self.worksheet().col_values(ID_COL)[1:]  # skip the header
@@ -219,7 +228,7 @@ class SheetTracker:
     def append(self, rows: list[TrackerRow]) -> None:
         if not rows:
             return
-        self.worksheet().append_rows(
+        self._writable().append_rows(
             [r.as_list() for r in rows],
             value_input_option="RAW",
             insert_data_option="INSERT_ROWS",
@@ -229,10 +238,15 @@ class SheetTracker:
 
     def rows(self) -> list[dict[str, str]]:
         """Every row that has an id, keyed by column name, in one read."""
-        grid = self.worksheet().get_all_values()[1:]  # skip the header
+        grid = self.worksheet().get_all_values()
+        if not grid:
+            return []
+        # Found by header name, so a read-only run on an older header (not yet upgraded) reads
+        # its columns right; a column that isn't there yet reads as blank.
+        where = {str(name).strip(): i for i, name in reversed(list(enumerate(grid[0])))}
         rows = [
-            {name: str(cells[i]).strip() if i < len(cells) else "" for i, name in enumerate(SHEET_COLUMNS)}
-            for cells in grid
+            {name: str(cells[where[name]]).strip() if where.get(name, len(cells)) < len(cells) else "" for name in SHEET_COLUMNS}
+            for cells in grid[1:]
         ]
         rows = [r for r in rows if r["id"]]
         log.info("sheet: read %d rows", len(rows))
@@ -248,7 +262,7 @@ class SheetTracker:
         bad = {c for cells in changes.values() for c in cells} - set(UPDATABLE_COLUMNS)
         if bad:
             raise ValueError(f"not an updatable column: {', '.join(sorted(bad))}")
-        ws = self.worksheet()
+        ws = self._writable()
         letters = {c: col_letter(SHEET_COLUMNS.index(c) + 1) for c in UPDATABLE_COLUMNS}
         updates = []
         found = 0
