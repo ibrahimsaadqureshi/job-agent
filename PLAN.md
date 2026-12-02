@@ -778,3 +778,16 @@ Never paste a key into a chat. Open the file with
   - 464 tests pass. Not run here: the live `--dry-run` (a later verify step does it).
   - **Not added (owner's call):** Workable, SmartRecruiters, Recruitee boards, and the
     Arbeitnow and Jobicy aggregators, which need a real-browser Apply check first.
+  - Verified by the orchestrator: 464 tests pass; local `--dry-run --limit 5` passes (per
+    source: greenhouse=1028, lever=72, ashby=735, hn=75, himalayas=379; 383 new after filters;
+    47 duplicates resolved to the direct link). Owner decisions after 1.5b: **keep Himalayas**
+    (main source of Pakistan-eligible jobs, read last) and **keep Canonical**.
+- **2026-12-02: orchestrator handoff after sessions 1, 1.5a and 1.5b.** Sessions 1 and 1.5 are
+  merged and ticked; session 1's live check passed (a manual Actions run posted the header and 3
+  threaded briefs, confirmed by the owner). Next is **session 2 (emoji reactions → Sheet)**:
+  start a fresh session with the section 0c prompt. Open items for the owner: the schedule is
+  still 8–14 hours late (options A–D were offered on 2026-12-01; the owner chose to decide
+  later); the untracked `ROADMAP.md` copy in the main checkout can be deleted now that `main`
+  has it (ask first). Workflow tip: subagents should run tests with
+  `.claude/worktrees/v3-s1/.venv/bin/python -m pytest` from their worktree root, since new
+  worktrees have no venv of their own.
