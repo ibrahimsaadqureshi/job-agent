@@ -311,7 +311,6 @@ def cmd_sync(args: argparse.Namespace) -> int:
             reader,
             today=datetime.now(timezone.utc).date(),
             write=not args.dry_run,
-            on_status_change=sync_mod.on_status_change,
         )
     except Exception as exc:
         print(f"error: sync failed ({type(exc).__name__}){safe_detail(exc)}", file=sys.stderr)
