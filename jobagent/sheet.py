@@ -7,11 +7,14 @@
   the new column names added at its end, or inserted before the owner's own columns if it
   has any. Any other mismatch stops the run, so rows are never written under the wrong
   columns.
-- Rows are only ever appended, with value_input_option="RAW": job text is untrusted, and RAW
-  keeps a title like "=IMPORTXML(...)" as plain text instead of running it as a formula.
-  Existing rows are only touched by `mark`, which writes one marker column (e.g. `slack_ts`)
-  for given job ids after the action it records succeeded, so the owner's hand edits to
-  `status` are safe.
+- New rows are appended, and every write uses value_input_option="RAW": job text is untrusted,
+  and RAW keeps a title like "=IMPORTXML(...)" as plain text instead of running it as a formula.
+- Existing rows are only touched by `update` (and `mark`, a one-column update), found by job
+  id, in one batched write, and only in UPDATABLE_COLUMNS: `status` and the agent-owned
+  marker columns. `status` is written only by the reaction sync, which changes it only when
+  the job message's reactions moved since the last sync, so a status edited by hand stays
+  (reactions.py). The job's own text, the score and the owner's own columns are never
+  rewritten.
 - `setup_sheet` applies the one-time look (frozen bold header, widths, wrap, hidden id,
   score colours, status dropdown, filter). It is safe to run again.
 
@@ -34,6 +37,9 @@ STATUS_CHOICES = ("new", "applied", "skipped", "interviewing", "rejected", "offe
 TIMEOUT_SECONDS = 60
 
 ID_COL = SHEET_COLUMNS.index("id") + 1  # 1-based, for col_values
+# The only columns written on existing rows: the status (by the reaction sync) and the
+# agent-owned markers. Later sessions add their marker columns here.
+UPDATABLE_COLUMNS = ("status", "slack_ts", "reactions_seen")
 
 # Column widths in pixels, by header name.
 COLUMN_WIDTHS: dict[str, int] = {
@@ -52,6 +58,7 @@ COLUMN_WIDTHS: dict[str, int] = {
     "id": 130,
     "slack_ts": 110,
     "description": 300,
+    "reactions_seen": 120,
 }
 WRAP_COLUMNS = ("reason", "draft note")
 
@@ -220,20 +227,42 @@ class SheetTracker:
         )
         log.info("sheet: appended %d rows", len(rows))
 
-    def mark(self, column: str, values: dict[str, str]) -> None:
-        """Write one marker column for rows already appended, found by job id. One batch."""
-        if not values:
-            return
-        ws = self.worksheet()
-        letter = col_letter(SHEET_COLUMNS.index(column) + 1)
-        updates = [
-            {"range": f"{letter}{n}", "values": [[values[key]]]}
-            for n, key in enumerate((str(v or "").strip() for v in ws.col_values(ID_COL)), 1)
-            if n > 1 and key in values
+    def rows(self) -> list[dict[str, str]]:
+        """Every row that has an id, keyed by column name, in one read."""
+        grid = self.worksheet().get_all_values()[1:]  # skip the header
+        rows = [
+            {name: str(cells[i]).strip() if i < len(cells) else "" for i, name in enumerate(SHEET_COLUMNS)}
+            for cells in grid
         ]
+        rows = [r for r in rows if r["id"]]
+        log.info("sheet: read %d rows", len(rows))
+        return rows
+
+    def update(self, changes: dict[str, dict[str, str]]) -> None:
+        """Write {job id: {column: value}} on existing rows, found by id, in one batch.
+
+        Only UPDATABLE_COLUMNS; anything else raises before the Sheet is touched.
+        """
+        if not changes:
+            return
+        bad = {c for cells in changes.values() for c in cells} - set(UPDATABLE_COLUMNS)
+        if bad:
+            raise ValueError(f"not an updatable column: {', '.join(sorted(bad))}")
+        ws = self.worksheet()
+        letters = {c: col_letter(SHEET_COLUMNS.index(c) + 1) for c in UPDATABLE_COLUMNS}
+        updates = []
+        found = 0
+        for n, key in enumerate((str(v or "").strip() for v in ws.col_values(ID_COL)), 1):
+            if n > 1 and key in changes:
+                found += 1
+                updates += [{"range": f"{letters[c]}{n}", "values": [[v]]} for c, v in changes[key].items()]
         if updates:
             ws.batch_update(updates, value_input_option="RAW")
-        log.info("sheet: marked %s on %d of %d rows", column, len(updates), len(values))
+        log.info("sheet: updated %d of %d rows (%d cells)", found, len(changes), len(updates))
+
+    def mark(self, column: str, values: dict[str, str]) -> None:
+        """Write one marker column for rows already appended, found by job id. One batch."""
+        self.update({key: {column: value} for key, value in values.items()})
 
 
 # --- One-time setup ------------------------------------------------------------------

@@ -136,6 +136,7 @@ SHEET_COLUMNS: tuple[str, ...] = (
     "id",
     "slack_ts",  # the job's own Slack message (bot only), so later replies land in its thread
     "description",  # the job text, cut to DESCRIPTION_MAX, for interview prep later
+    "reactions_seen",  # the job message's emoji reactions at the last sync (reactions.py)
 )
 DESCRIPTION_MAX = 5000
 
@@ -159,6 +160,7 @@ class TrackerRow:
     id: str
     slack_ts: str = ""
     description: str = ""
+    reactions_seen: str = ""
 
     @classmethod
     def from_candidate(cls, c: Candidate, run_date: date) -> TrackerRow:
@@ -199,6 +201,7 @@ class TrackerRow:
             self.id,
             self.slack_ts,
             self.description,
+            self.reactions_seen,
         ]
 
 

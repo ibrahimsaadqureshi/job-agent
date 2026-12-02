@@ -54,6 +54,10 @@ class FakeWorksheet:
     def col_values(self, n):
         return [r[n - 1] if len(r) >= n else None for r in self.rows]
 
+    def get_all_values(self):
+        self.reads = getattr(self, "reads", 0) + 1
+        return [[str(v) for v in r] for r in self.rows]
+
     def update(self, values, range_name=None, value_input_option=None, **kw):
         assert range_name.endswith("1") and range_name[:-1].isalpha()  # header row only
         self.update_calls.append({"values": values, "range": range_name, "value_input_option": value_input_option})
@@ -167,12 +171,12 @@ def test_an_older_header_followed_by_own_columns_gets_the_new_columns_before_the
     t = tracker_for(FakeSpreadsheet([ws]))
     t.append([row(2)])
     assert ws.rows[0] == list(SHEET_COLUMNS) + ["my notes"]
-    assert ws.insert_calls == [{"col": 14, "n": 2, "value_input_option": "RAW"}]
-    assert ws.rows[1][12] == row(1).id and ws.rows[1][15] == "my note on job 1"  # moved right
+    assert ws.insert_calls == [{"col": 14, "n": len(SHEET_COLUMNS) - 13, "value_input_option": "RAW"}]
+    assert ws.rows[1][12] == row(1).id and ws.rows[1][len(SHEET_COLUMNS)] == "my note on job 1"  # moved right
     assert ws.update_calls == []
     assert len(ws.append_calls) == 1
     t.mark("slack_ts", {row(1).id: "123.456"})
-    assert ws.rows[1][13] == "123.456" and ws.rows[1][15] == "my note on job 1"
+    assert ws.rows[1][13] == "123.456" and ws.rows[1][len(SHEET_COLUMNS)] == "my note on job 1"
 
 
 def test_an_older_header_with_own_columns_holding_a_new_name_stops():
@@ -210,6 +214,43 @@ def test_mark_writes_one_raw_batch_for_known_ids_only():
 def test_mark_nothing_does_not_touch_the_sheet():
     ss = FakeSpreadsheet()
     tracker_for(ss).mark("slack_ts", {})
+    assert ss.added == []
+
+
+def test_rows_returns_every_tracked_row_by_column_name_in_one_read():
+    r1, r2 = row(1), row(2)
+    short = r2.as_list()[: SHEET_COLUMNS.index("slack_ts")]  # an older row: trailing cells empty
+    ws = FakeWorksheet(rows=[list(SHEET_COLUMNS), r1.as_list(), short, [""] * 3])
+    rows = tracker_for(FakeSpreadsheet([ws])).rows()
+    assert [r["id"] for r in rows] == [r1.id, r2.id]  # the blank row is left out
+    assert rows[0]["status"] == "new" and rows[0]["date"] == "2026-11-25"
+    assert rows[1]["slack_ts"] == "" and rows[1]["reactions_seen"] == ""
+    assert ws.reads == 1
+
+
+def test_update_writes_status_and_agent_columns_by_id_in_one_raw_batch():
+    r1, r2, r3 = row(1), row(2), row(3)
+    ws = FakeWorksheet(rows=[list(SHEET_COLUMNS), r1.as_list(), r2.as_list(), r3.as_list()])
+    tracker_for(FakeSpreadsheet([ws])).update(
+        {r3.id: {"status": "applied", "reactions_seen": "applied"}, r1.id: {"reactions_seen": "resume"}, "gone": {"status": "x"}}
+    )
+    status, seen = SHEET_COLUMNS.index("status"), SHEET_COLUMNS.index("reactions_seen")
+    assert [(r[status], r[seen]) for r in ws.rows[1:]] == [("new", "resume"), ("new", ""), ("applied", "applied")]
+    assert ws.batch_calls == [{"n": 3, "value_input_option": "RAW"}]
+    assert ws.rows[2] == r2.as_list()
+
+
+@pytest.mark.parametrize("column", ["title", "score", "draft note", "id", "nope"])
+def test_update_refuses_columns_the_owner_or_the_job_owns(column):
+    ws = FakeWorksheet(rows=[list(SHEET_COLUMNS), row(1).as_list()])
+    with pytest.raises(ValueError):
+        tracker_for(FakeSpreadsheet([ws])).update({row(1).id: {column: "x"}})
+    assert ws.batch_calls == []
+
+
+def test_update_nothing_does_not_touch_the_sheet():
+    ss = FakeSpreadsheet()
+    tracker_for(ss).update({})
     assert ss.added == []
 
 
