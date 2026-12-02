@@ -69,8 +69,6 @@ class Settings:
     # Feature flag: `python -m jobagent sync` turns emoji reactions on the job messages into
     # the Sheet's status, and the header shows the reaction legend. REACTION_SYNC=0 turns both off.
     reaction_sync: bool = True
-    # Feature flag: tailored resumes (session 3). RESUMES=0 turns them off.
-    resumes: bool = True
 
     @property
     def sheet_url(self) -> str:
@@ -163,5 +161,4 @@ def load_settings(
         brief_top_n=max(0, _int(env, "BRIEF_TOP_N", 3)),
         skip_sources=tuple(n.strip().lower() for n in env.get("SKIP_SOURCES", "").split(",") if n.strip()),
         reaction_sync=_flag(env, "REACTION_SYNC", True),
-        resumes=_flag(env, "RESUMES", True),
     )

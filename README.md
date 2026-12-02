@@ -225,7 +225,6 @@ the checker; part 3b will render one-page PDFs and post them into a job's thread
     list plus every bullet's skills) rejects the rewording, and the original text is used;
   - employer, title, dates and education are always copied from the master by code;
   - the summary passes the same term and number check against the whole master, or is left out.
-- `RESUMES=0` turns tailored resumes off.
 
 ## Privacy and secrets
 

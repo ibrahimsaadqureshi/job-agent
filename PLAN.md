@@ -859,10 +859,10 @@ Never paste a key into a chat. Open the file with
     passes the same term and number check against the whole master or is dropped. Skills:
     the reply's order of master skills, then the rest. A `CheckReport` holds counts for 3b's
     "what changed" note. Tests cover invented skills, changed numbers and changed dates.
-  - **Config:** `MASTER_RESUME`, `RESUME_CONTACT` (used only when rendering, in 3b) and the
-    `RESUMES` feature flag (default on, `0` = off) in `config.py`, `.env.example` and
-    `scripts/setup_secrets.sh` (MASTER_RESUME is copied from the master file when it exists;
-    RESUME_CONTACT is optional). `master_resume_path` in `config.toml`.
+  - **Config:** `MASTER_RESUME` and `RESUME_CONTACT` (used only when rendering, in 3b) in
+    `config.py`, `.env.example` and `scripts/setup_secrets.sh` (MASTER_RESUME is copied from
+    the master file when it exists; RESUME_CONTACT is optional). `master_resume_path` in
+    `config.toml`.
   - **New dependency:** `pyyaml>=6.0` (core dependencies), for the master YAML. PDF text
     extraction reuses the existing `pypdf` extra.
   - **Owner's draft:** `resume init` ran once live and wrote
@@ -872,5 +872,6 @@ Never paste a key into a chat. Open the file with
   - Gemini requests added: +1 one-off for `resume init`; 0 per day in 3a. 598 tests pass.
   - **Next (3b):** render the one-page PDF (Typst first), upload into the job's thread,
     triggers (daily top N and 📄 via the session 2 hook, `resume_sent` column),
-    `python -m jobagent resume --id`, and wiring the tailoring LLM call into the daily run.
+    `python -m jobagent resume --id`, wiring the tailoring LLM call into the daily run, and
+    the `RESUMES` feature flag together with the code that reads it.
     Session 3's box is ticked by 3b.
