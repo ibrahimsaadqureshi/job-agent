@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from jobagent import sources
+from jobagent import filters, sources
 from jobagent.interfaces import Source
 from jobagent.sources import himalayas, hn
 from jobagent.sources._util import fix_mojibake, format_salary, html_to_text
@@ -150,6 +150,30 @@ def test_hn_parse_header(line, expected):
 def test_hn_header_skips_update_paragraph():
     text = "UPDATE: roles filled.<p>Bridge | AI Consultant | REMOTE (US)<p>More text"
     assert hn.header_line(text) == "Bridge | AI Consultant | REMOTE (US)"
+
+
+def _post(body: str) -> dict:
+    return {"id": 7, "author": "someone", "created_at_i": 1764547200, "text": "Acme | Software Engineer | REMOTE (Worldwide)<p>" + body}
+
+
+def test_hn_apply_link_skips_linkedin_and_yc_for_the_employer_site():
+    job = hn.parse_comment(_post(
+        '<a href="https:&#x2F;&#x2F;www.linkedin.com&#x2F;jobs&#x2F;view&#x2F;1">LinkedIn</a> or '
+        '<a href="https:&#x2F;&#x2F;acme.com&#x2F;careers">our site</a>'
+    ))
+    assert job.apply_url == "https://acme.com/careers"
+
+
+def test_hn_post_with_only_linkedin_or_yc_links_keeps_the_gated_link_for_the_filter():
+    job = hn.parse_comment(_post(
+        '<a href="https:&#x2F;&#x2F;www.ycombinator.com&#x2F;companies&#x2F;acme&#x2F;jobs">YC</a>'
+    ))
+    assert job.apply_url == "https://www.ycombinator.com/companies/acme/jobs"
+    assert filters.evaluate(job).reason == filters.GATED_APPLY
+
+
+def test_hn_post_with_no_links_has_no_apply_url():
+    assert hn.parse_comment(_post("Email jobs at acme dot com")).apply_url == ""
 
 
 # --- helpers --------------------------------------------------------------------------

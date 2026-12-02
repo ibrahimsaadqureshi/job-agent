@@ -40,6 +40,17 @@ def test_failing_source_does_not_stop_the_run():
     assert result.stats.new == 1
 
 
+def test_jobs_that_need_a_job_board_account_to_apply_are_dropped_and_counted():
+    jobs = [
+        make_job(1, source="hn", apply_url="https://www.linkedin.com/jobs/view/1"),
+        make_job(2, source="hn", apply_url="https://www.workatastartup.com/jobs/2"),
+        make_job(3, source="hn", apply_url="https://acme.com/careers"),
+    ]
+    result, _, _ = go([FakeSource("hn", jobs)])
+    assert result.stats.dropped == {"gated-apply": 2}
+    assert result.stats.kept == 1
+
+
 def test_in_run_duplicates_keep_first_source():
     job = make_job(1)
     a = FakeSource("himalayas", [make_job(1, source="himalayas")])

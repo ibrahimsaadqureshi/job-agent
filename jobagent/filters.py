@@ -4,6 +4,8 @@ Rules from PLAN.md section 3. Everything is case-insensitive and matches whole
 words (never substrings), so "ai" can't match "maintain" and "go" can't match "good".
 
 Order of checks for one job:
+0. Free to apply: drop jobs whose apply link needs a job-board account (LinkedIn, YC's
+   Work at a Startup). The owner must be able to apply on the employer's own site.
 1. Category: drop non-tech titles; label the rest stack / automation / tech-entry.
 2. Seniority: drop staff, principal, director, head of, VP, C-level and manager titles.
    Senior titles are kept; the scorer weighs them against my experience.
@@ -16,6 +18,7 @@ Order of checks for one job:
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 from jobagent.models import Category, Job, Verdict
 
@@ -24,7 +27,8 @@ NON_TECH = "non-tech"
 SENIORITY = "seniority"
 LOCATION = "location"
 WORK_AUTHORIZATION = "work-authorization"
-DROP_LABELS = (NON_TECH, SENIORITY, LOCATION, WORK_AUTHORIZATION)
+GATED_APPLY = "gated-apply"
+DROP_LABELS = (NON_TECH, SENIORITY, LOCATION, WORK_AUTHORIZATION, GATED_APPLY)
 
 NO_ROLE = "See post"  # title the HN parser uses when a post names no role
 
@@ -347,6 +351,29 @@ def required_years(text: str) -> int | None:
 # --- The stage ------------------------------------------------------------------------
 
 
+# --- Free to apply --------------------------------------------------------------------
+
+_GATED_HOSTS = ("linkedin.com", "lnkd.in", "workatastartup.com")
+_YC_JOBS = re.compile(r"/companies/[^/]+/jobs(?:/|$)", re.IGNORECASE)
+
+
+def gated_apply_link(url: str) -> bool:
+    """True when applying through this link needs an account on a job board: LinkedIn, or
+    YC's Work at a Startup (ycombinator.com/companies/<name>/jobs, workatastartup.com)."""
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return False
+    host = (parts.hostname or "").lower()
+
+    def on(domain: str) -> bool:
+        return host == domain or host.endswith("." + domain)
+
+    if any(on(d) for d in _GATED_HOSTS):
+        return True
+    return on("ycombinator.com") and bool(_YC_JOBS.match(parts.path))
+
+
 def evaluate(job: Job) -> Verdict:
     """Return keep/drop for one job, with its category and location rule.
 
@@ -354,6 +381,8 @@ def evaluate(job: Job) -> Verdict:
                     ("worldwide", "asia", "emea", "pakistan", "timezone", "unspecified").
     - keep=False -> reason is one of DROP_LABELS.
     """
+    if gated_apply_link(job.apply_url):
+        return Verdict.drop(GATED_APPLY)
     category = _category(job)
     if category is None:
         return Verdict.drop(NON_TECH)
