@@ -24,9 +24,10 @@ on:
 permissions:
   contents: read
 
+# Shared with sync.yml, which also writes the Sheet: a second run waits instead of overlapping.
 concurrency:
   group: daily-run
-  cancel-in-progress: false # a second run waits instead of overlapping
+  cancel-in-progress: false
 
 jobs:
   # Scheduled runs only: skip if a run of this workflow already succeeded today (UTC).
@@ -88,6 +89,7 @@ jobs:
           SLACK_CHANNEL_ID: ${{ secrets.SLACK_CHANNEL_ID }}
           CANDIDATE_PROFILE: ${{ secrets.CANDIDATE_PROFILE }}
           SKIP_SOURCES: ${{ vars.SKIP_SOURCES }} # optional repo variable, e.g. "lever,ashby"
+          REACTION_SYNC: ${{ vars.REACTION_SYNC }} # optional repo variable; "0" hides the reaction legend
           PYTHONUNBUFFERED: "1" # keep printed counts and warnings in order
           LIMIT_INPUT: ${{ inputs.limit }}
         run: |

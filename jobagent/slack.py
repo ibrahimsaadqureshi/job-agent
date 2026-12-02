@@ -105,9 +105,10 @@ def digest_title(digest: Digest) -> str:
     return f"Job digest {digest.run_date}: {count} new match{'es' if count != 1 else ''}"
 
 
-def build_blocks(digest: Digest, labels: dict[str, str], *, compact: bool = False) -> list[dict]:
+def build_blocks(digest: Digest, labels: dict[str, str], *, compact: bool = False, legend: str = "") -> list[dict]:
     """The digest as Block Kit. compact=True gives one line per job (the bot's header
-    message, whose top jobs follow as their own messages)."""
+    message, whose top jobs follow as their own messages). `legend` (already safe mrkdwn)
+    is added to the footer notes."""
     head: list[dict] = [{"type": "header", "text": {"type": "plain_text", "text": digest_title(digest)[:MAX_HEADER]}}]
 
     body: list[dict] = []
@@ -126,6 +127,8 @@ def build_blocks(digest: Digest, labels: dict[str, str], *, compact: bool = Fals
         notes.append(f"{_link(digest.sheet_url, 'Open the job tracker Sheet')} for the draft notes and the full list.")
     if digest.stats.source_errors:
         notes.append("Sources with errors today: " + escape(", ".join(sorted(digest.stats.source_errors))) + ".")
+    if legend:
+        notes.append(legend)
     if notes:
         foot = [{"type": "divider"}, _context("\n".join(notes))]
 

@@ -8,7 +8,7 @@ from fakes import make_job
 from jobagent.digest import build_digest
 from jobagent.models import Assessment, Brief, Candidate, Category, Requirement, RunStats, Verdict
 from jobagent.slack import SlackError
-from jobagent.slack_bot import API_URL, SlackBotNotifier
+from jobagent.slack_bot import API_URL, LEGEND, REACTIONS_URL, SlackBotNotifier
 
 TOKEN = "xoxb-SECRET-TOKEN"
 CHANNEL = "C0SECRETCHAN"
@@ -33,8 +33,8 @@ class FakeSession:
         self.plan = plan or {}
         self.posts: list[dict] = []
 
-    def post(self, url, headers=None, json=None, timeout=None):
-        self.posts.append({"url": url, "headers": headers, "body": json, "timeout": timeout})
+    def post(self, url, headers=None, json=None, timeout=None, data=None):
+        self.posts.append({"url": url, "headers": headers, "body": json, "form": data, "timeout": timeout})
         outcome = self.plan.get(len(self.posts))
         if isinstance(outcome, Exception):
             raise outcome
@@ -62,8 +62,10 @@ def digest(cands, top_n=3, briefs=None):
     return d
 
 
-def notifier(session, sleep=None):
-    return SlackBotNotifier(TOKEN, CHANNEL, labels={"fake": "Fake Board"}, session=session, sleep=sleep or (lambda s: None))
+def notifier(session, sleep=None, **kw):
+    return SlackBotNotifier(
+        TOKEN, CHANNEL, labels={"fake": "Fake Board"}, session=session, sleep=sleep or (lambda s: None), **kw
+    )
 
 
 def text_of(post):
@@ -208,3 +210,63 @@ def test_send_failure_is_short_and_has_no_blocks():
     notifier(session).send_failure("RuntimeError")
     body = session.posts[0]["body"]
     assert "RuntimeError" in body["text"] and "blocks" not in body and "thread_ts" not in body
+
+
+# --- reaction legend -----------------------------------------------------------------
+
+
+def plain(post):
+    return json.dumps(post["body"], ensure_ascii=False)
+
+
+def test_the_header_explains_the_reactions_when_job_messages_follow():
+    session = FakeSession()
+    notifier(session, reaction_legend=True).send(digest([cand(1, 95)]))
+    assert LEGEND in plain(session.posts[0]) and LEGEND not in plain(session.posts[1])
+
+
+def test_no_legend_when_reaction_sync_is_off_or_no_job_messages_follow():
+    for kw, top_n in (({"reaction_legend": False}, 3), ({"reaction_legend": True}, 0)):
+        session = FakeSession()
+        notifier(session, **kw).send(digest([cand(1, 95)], top_n=top_n))
+        assert LEGEND not in plain(session.posts[0])
+
+
+# --- reading reactions ---------------------------------------------------------------
+
+
+def reactions_reply(*names):
+    return Resp(data={"ok": True, "type": "message", "message": {"reactions": [{"name": n, "count": 1} for n in names]}})
+
+
+def test_reactions_reads_the_message_in_the_digest_channel():
+    session = FakeSession(plan={1: reactions_reply("white_check_mark", "-1::skin-tone-2")})
+    assert notifier(session).reactions("123.456") == ["white_check_mark", "-1::skin-tone-2"]
+    post = session.posts[0]
+    assert post["url"] == REACTIONS_URL and post["headers"] == {"Authorization": f"Bearer {TOKEN}"}
+    assert post["form"] == {"channel": CHANNEL, "timestamp": "123.456", "full": "true"}  # not in the URL
+
+
+def test_a_message_without_reactions_has_none():
+    session = FakeSession(plan={1: Resp(data={"ok": True, "message": {"ts": "1.0"}})})
+    assert notifier(session).reactions("1.0") == []
+
+
+def test_reading_reactions_waits_for_retry_after_on_rate_limits():
+    waits = []
+    session = FakeSession(plan={1: Resp(status=429, headers={"Retry-After": "3"}), 2: reactions_reply("tada")})
+    assert notifier(session, sleep=waits.append).reactions("1.0") == ["tada"]
+    assert waits == [3.0]
+
+
+def test_reaction_read_errors_are_safe():
+    for resp in (Resp(data={"ok": False, "error": "message_not_found"}), Resp(data={"ok": True}), Resp(status=500)):
+        with pytest.raises(SlackError) as info:
+            notifier(FakeSession(plan={1: resp})).reactions("1.0")
+        assert TOKEN not in str(info.value) and CHANNEL not in str(info.value)
+
+
+def test_the_bot_is_the_syncs_reaction_reader():
+    from jobagent.interfaces import ReactionReader
+
+    assert isinstance(notifier(FakeSession()), ReactionReader)

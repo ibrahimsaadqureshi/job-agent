@@ -7,6 +7,8 @@ Run modes:
   run             production: Google Sheet + Slack (the bot when SLACK_BOT_TOKEN and
                   SLACK_CHANNEL_ID are set, else the webhook). A crash posts a short failure notice to
                   Slack (exception type only) and exits non-zero.
+  sync            emoji reactions on the job messages -> the Sheet's status (sync.py).
+  sync --dry-run  read Slack and the Sheet, print what would change; write nothing.
   setup-sheet     one-time look for the Sheet's Jobs tab (safe to run again).
   profile         print the contact-stripped profile, for the CANDIDATE_PROFILE secret.
 
@@ -18,11 +20,13 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from datetime import datetime, timezone
 
 from jobagent import sources as source_registry
 from jobagent.config import STATE_DIR, Settings, load_settings
 from jobagent import profile as profile_mod
-from jobagent.interfaces import Briefer, Notifier, Scorer, Tracker
+from jobagent import sync as sync_mod
+from jobagent.interfaces import Briefer, Notifier, ReactionReader, Scorer, StatusTracker, Tracker
 from jobagent.llm import ProviderChain, build_providers
 from jobagent.local import ConsoleNotifier, LocalTracker
 from jobagent.models import Candidate
@@ -98,13 +102,25 @@ def build_briefer(settings: Settings, chain: ProviderChain | None, mode: str) ->
 def build_tracker(settings: Settings, mode: str) -> Tracker:
     if mode in ("dry-run", "local"):
         return LocalTracker(STATE_DIR, persist=(mode == "local"))
+    return build_sheet(settings)
+
+
+def build_sheet(settings: Settings, *, read_only: bool = False):
+    """The Google Sheet tracker (both a Tracker and a StatusTracker)."""
     require(settings, SHEET_SETTINGS, "the Google Sheet")
     from jobagent.sheet import SheetError, SheetTracker
 
     try:
-        return SheetTracker.from_settings(settings)
+        return SheetTracker.from_settings(settings, read_only=read_only)
     except SheetError as exc:
         raise SetupError(str(exc)) from None
+
+
+def build_reaction_reader(settings: Settings) -> ReactionReader:
+    require(settings, ("slack_bot_token", "slack_channel_id"), "reading Slack reactions")
+    from jobagent.slack_bot import SlackBotNotifier
+
+    return SlackBotNotifier(settings.slack_bot_token, settings.slack_channel_id)
 
 
 def build_notifier(settings: Settings, mode: str) -> Notifier:
@@ -115,7 +131,9 @@ def build_notifier(settings: Settings, mode: str) -> Notifier:
     if settings.slack_bot_ready:
         from jobagent.slack_bot import SlackBotNotifier
 
-        return SlackBotNotifier(settings.slack_bot_token, settings.slack_channel_id, labels=labels)
+        return SlackBotNotifier(
+            settings.slack_bot_token, settings.slack_channel_id, labels=labels, reaction_legend=settings.reaction_sync
+        )
     if settings.slack_bot_token or settings.slack_channel_id:
         half = "SLACK_CHANNEL_ID" if settings.slack_bot_token else "SLACK_BOT_TOKEN"
         print(f"note: {half} is empty, so the digest goes to the webhook instead of the bot", file=sys.stderr)
@@ -270,6 +288,41 @@ def report(result, mode: str) -> None:
         print("source errors: " + ", ".join(f"{k} ({v})" for k, v in s.source_errors.items()))
 
 
+def cmd_sync(args: argparse.Namespace) -> int:
+    try:
+        settings = load_settings()
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    mode = "dry-run" if args.dry_run else "production"
+    if not settings.reaction_sync:
+        print("Reaction sync is off (REACTION_SYNC=0), so nothing was read or written.")
+        return 0
+    try:
+        require(settings, (*SHEET_SETTINGS, "slack_bot_token", "slack_channel_id"), "the reaction sync")
+        tracker: StatusTracker = build_sheet(settings, read_only=args.dry_run)
+        reader = build_reaction_reader(settings)
+    except SetupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    try:
+        stats = sync_mod.sync(
+            tracker,
+            reader,
+            today=datetime.now(timezone.utc).date(),
+            write=not args.dry_run,
+        )
+    except Exception as exc:
+        print(f"error: sync failed ({type(exc).__name__}){safe_detail(exc)}", file=sys.stderr)
+        return 1
+    print(
+        f"mode={mode} rows={stats.rows} checked={stats.checked} read_failed={stats.read_failed} "
+        f"changed={stats.changed} status_changed={stats.status_changed} written={stats.written} "
+        f"hook_failed={stats.hook_failed}"
+    )
+    return 0
+
+
 def cmd_setup_sheet(args: argparse.Namespace) -> int:
     settings = load_settings()
     try:
@@ -341,6 +394,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_run.add_argument("--sources", default="", metavar="A,B", help="only these sources (comma-separated)")
     p_run.set_defaults(func=cmd_run)
+
+    p_sync = sub.add_parser("sync", help="emoji reactions on the job messages -> the Sheet's status")
+    p_sync.add_argument("--dry-run", action="store_true", help="read Slack and the Sheet, print counts; write nothing")
+    p_sync.set_defaults(func=cmd_sync)
 
     p_setup = sub.add_parser("setup-sheet", help="one-time formatting of the Sheet's Jobs tab (safe to repeat)")
     p_setup.set_defaults(func=cmd_setup_sheet)

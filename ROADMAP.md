@@ -345,7 +345,7 @@ board. Report a table: source → what Apply leads to → keep or drop.
 
 ---
 
-## 2. Emoji reactions → Sheet  ☐
+## 2. Emoji reactions → Sheet  ☑
 
 **You do:** nothing new (the scopes came with session 1), except approving the PR.
 

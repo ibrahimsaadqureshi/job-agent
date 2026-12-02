@@ -59,6 +59,9 @@ class Settings:
     # Feature flag: source names to leave out of every run, e.g. ("greenhouse", "ashby").
     # SKIP_SOURCES is comma-separated; CI reads it from the repo variable of the same name.
     skip_sources: tuple[str, ...] = ()
+    # Feature flag: `python -m jobagent sync` turns emoji reactions on the job messages into
+    # the Sheet's status, and the header shows the reaction legend. REACTION_SYNC=0 turns both off.
+    reaction_sync: bool = True
 
     @property
     def sheet_url(self) -> str:
@@ -80,6 +83,14 @@ def _backup_model(raw: str) -> str:
     if value.lower() in ("none", "off", "false", "0"):
         return ""
     return value or Settings.gemini_backup_model
+
+
+def _flag(env: dict[str, str], key: str, default: bool) -> bool:
+    """On/off setting: blank = default; 0/false/off/no = off; anything else = on."""
+    raw = env.get(key, "").strip().lower()
+    if not raw:
+        return default
+    return raw not in ("0", "false", "off", "no")
 
 
 def _int(env: dict[str, str], key: str, default: int) -> int:
@@ -139,4 +150,5 @@ def load_settings(
         max_scored_per_run=_int(env, "MAX_SCORED_PER_RUN", 200),
         brief_top_n=max(0, _int(env, "BRIEF_TOP_N", 3)),
         skip_sources=tuple(n.strip().lower() for n in env.get("SKIP_SOURCES", "").split(",") if n.strip()),
+        reaction_sync=_flag(env, "REACTION_SYNC", True),
     )
