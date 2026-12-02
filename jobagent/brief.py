@@ -85,12 +85,12 @@ def _words(text: str) -> list[str]:
     return out
 
 
-def supported(evidence: str, profile: str) -> bool:
+def supported(evidence: str, profile: str, *, window: int = 2) -> bool:
     """True when the evidence quotes or closely follows the profile.
 
-    Most of its words must appear in one profile line (or two adjacent lines, since PDF text
-    wraps mid-sentence), and every number in it must appear in the profile, so "5 years" or
-    "30,000 users" can't be made up.
+    Most of its words must appear in one profile line (or up to `window` adjacent lines,
+    since PDF text wraps mid-sentence), and every number in it must appear in the profile,
+    so "5 years" or "30,000 users" can't be made up.
     """
     content = [w for w in _words(evidence) if w not in _STOPWORDS]
     if len(content) < MIN_WORDS:
@@ -100,7 +100,7 @@ def supported(evidence: str, profile: str) -> bool:
         if any(w not in profile_words for w in content if any(ch.isdigit() for ch in w)):
             return False
     lines = [set(_words(line)) for line in profile.splitlines() if line.strip()]
-    passages = lines + [a | b for a, b in zip(lines, lines[1:])]
+    passages = [set().union(*lines[i : i + n]) for n in range(1, window + 1) for i in range(len(lines) - n + 1)]
     if not passages:
         return False
     best = max(sum(1 for w in content if w in passage) for passage in passages)

@@ -131,9 +131,10 @@ def extract_pdf_text(path: Path) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def load_profile(settings: Settings) -> str:
-    """Contact-stripped profile text: CANDIDATE_PROFILE if set, else the resume PDF."""
-    if settings.candidate_profile:
+def load_profile(settings: Settings, *, prefer_pdf: bool = False) -> str:
+    """Contact-stripped profile text: CANDIDATE_PROFILE if set, else the resume PDF.
+    prefer_pdf reads the PDF first when resume_path is set (`resume init`)."""
+    if settings.candidate_profile and not (prefer_pdf and settings.resume_path):
         # Already stripped by `jobagent profile`; strip contact details again just in case,
         # but leave the first line alone (it is no longer a name).
         return strip_contacts(settings.candidate_profile, strip_name=False)
