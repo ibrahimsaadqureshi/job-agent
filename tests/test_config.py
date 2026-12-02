@@ -73,3 +73,11 @@ def test_skip_sources_flag(tmp_path):
     assert load_settings(env={}, local_config=tmp_path / "x.toml").skip_sources == ()
     s = load_settings(env={"SKIP_SOURCES": " Greenhouse, ashby ,"}, local_config=tmp_path / "x.toml")
     assert s.skip_sources == ("greenhouse", "ashby")
+
+
+def test_reaction_sync_flag_is_on_unless_switched_off(tmp_path):
+    cfg = tmp_path / "x.toml"
+    assert load_settings(env={}, local_config=cfg).reaction_sync is True
+    assert load_settings(env={"REACTION_SYNC": "1"}, local_config=cfg).reaction_sync is True
+    for off in ("0", "false", "OFF", " no "):
+        assert load_settings(env={"REACTION_SYNC": off}, local_config=cfg).reaction_sync is False
