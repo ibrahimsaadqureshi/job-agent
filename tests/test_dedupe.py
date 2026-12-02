@@ -50,21 +50,21 @@ def test_fingerprint_needs_company_and_real_title():
 
 def test_cross_source_duplicate_first_source_wins():
     him = make_job(1, source="himalayas", company="Elvoro Ltd", title="AI Creative Engineer (Social Media)")
-    wwr = make_job(2, source="wwr", company="Elvoro", title="AI Creative Engineer")
-    rok = make_job(3, source="remoteok", company="ELVORO", title="AI Creative Engineer - Remote")
-    out = dedupe_in_run([him, wwr, rok])
-    assert out == [(him, ("wwr", "remoteok"))]
+    a_dup = make_job(2, source="board-a", company="Elvoro", title="AI Creative Engineer")
+    b_dup = make_job(3, source="board-b", company="ELVORO", title="AI Creative Engineer - Remote")
+    out = dedupe_in_run([him, a_dup, b_dup])
+    assert out == [(him, ("board-a", "board-b"))]
 
 
 def test_same_url_collapses_even_with_different_titles():
-    a = make_job(1, source="wwr", title="Backend Engineer")
-    b = make_job(1, source="remoteok", title="Back-end Engineer II")
-    assert dedupe_in_run([a, b]) == [(a, ("remoteok",))]
+    a = make_job(1, source="board-a", title="Backend Engineer")
+    b = make_job(1, source="board-b", title="Back-end Engineer II")
+    assert dedupe_in_run([a, b]) == [(a, ("board-b",))]
 
 
 def test_same_source_repost_collapses_without_also_on():
-    a = make_job(1, source="wwr", company="Wrike", title="Staff Software Engineer")
-    b = make_job(2, source="wwr", company="Wrike", title="Staff Software Engineer")
+    a = make_job(1, source="board-a", company="Wrike", title="Staff Software Engineer")
+    b = make_job(2, source="board-a", company="Wrike", title="Staff Software Engineer")
     assert dedupe_in_run([a, b]) == [(a, ())]
 
 
@@ -84,6 +84,6 @@ def test_different_jobs_stay_apart_in_input_order():
 def test_chain_by_id_then_fingerprint():
     # b shares a's URL; c shares b's fingerprint but neither of a's keys: still one job.
     a = make_job(1, source="himalayas", company="Acme", title="Developer")
-    b = make_job(1, source="wwr", company="Acme Inc", title="Python Developer")
-    c = make_job(9, source="remoteok", company="Acme", title="Python Developer")
-    assert dedupe_in_run([a, b, c]) == [(a, ("wwr", "remoteok"))]
+    b = make_job(1, source="board-a", company="Acme Inc", title="Python Developer")
+    c = make_job(9, source="board-b", company="Acme", title="Python Developer")
+    assert dedupe_in_run([a, b, c]) == [(a, ("board-a", "board-b"))]

@@ -30,7 +30,7 @@ class Job:
     so downstream code never has to null-check strings.
     """
 
-    source: str  # source key, e.g. "remoteok", "wwr", "hn"
+    source: str  # source key, e.g. "himalayas", "hn"
     url: str  # the source's own page for the posting (required, for attribution)
     title: str
     company: str
@@ -40,8 +40,8 @@ class Job:
     salary: str = ""  # human-readable, e.g. "$60k-$80k / year"; "" when not listed
     tags: tuple[str, ...] = ()  # source tags / skills, lowercased
     apply_url: str = ""  # direct application link if different from url
-    # Structured eligibility data when the source has it (e.g. Himalayas country list,
-    # WWR "region"). Empty tuple means "the source gave no structured restriction".
+    # Structured eligibility data when the source has it (e.g. Himalayas country list).
+    # Empty tuple means "the source gave no structured restriction".
     location_restrictions: tuple[str, ...] = ()
     source_id: str = ""  # the source's own id, if any
 

@@ -18,7 +18,7 @@ from jobagent.models import (
 @pytest.mark.parametrize(
     "a, b",
     [
-        ("https://remoteok.com/remote-jobs/123", "http://www.RemoteOK.com/remote-jobs/123/"),
+        ("https://himalayas.app/companies/acme/jobs/123", "http://www.Himalayas.app/companies/acme/jobs/123/"),
         ("https://x.io/jobs/1?utm_source=feed&utm_medium=rss", "https://x.io/jobs/1"),
         ("https://x.io/jobs/1?ref=hn#apply", "https://x.io/jobs/1"),
         ("https://x.io/jobs?b=2&a=1", "https://x.io/jobs?a=1&b=2"),
@@ -48,14 +48,14 @@ def test_tracker_row_matches_sheet_columns():
         job=job,
         verdict=Verdict(keep=True, category=Category.STACK, location_rule="worldwide"),
         assessment=Assessment(job.id, 82, "strong React match", "Hi, ..."),
-        also_on=("wwr",),
+        also_on=("board-a",),
     )
     row = TrackerRow.from_candidate(cand, date(2026, 11, 25))
     values = row.as_list()
     assert len(values) == len(SHEET_COLUMNS)
     as_dict = dict(zip(SHEET_COLUMNS, values))
     assert as_dict["date"] == "2026-11-25"
-    assert as_dict["source"] == "fake (+wwr)"
+    assert as_dict["source"] == "fake (+board-a)"
     assert as_dict["score"] == 82
     assert as_dict["status"] == "new"
     assert as_dict["category"] == "stack"

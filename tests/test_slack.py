@@ -10,7 +10,7 @@ from jobagent.models import Assessment, Candidate, Category, RunStats, Verdict
 from jobagent.slack import MAX_BLOCKS, MAX_TEXT, SlackError, SlackNotifier, build_blocks, escape
 
 HOOK = "https://hooks.slack.com/services/T000/B000/SECRETTOKEN"
-LABELS = {"remoteok": "Remote OK", "himalayas": "Himalayas"}
+LABELS = {"acme": "Acme Jobs", "himalayas": "Himalayas"}
 
 
 class FakeResponse:
@@ -42,7 +42,7 @@ def cand(n, score, category=Category.STACK, **job):
 
 
 def stats(**kw):
-    s = RunStats(fetched={"remoteok": 100, "himalayas": 300}, kept=120, new=40, scored=20)
+    s = RunStats(fetched={"acme": 100, "himalayas": 300}, kept=120, new=40, scored=20)
     for k, v in kw.items():
         setattr(s, k, v)
     return s
@@ -61,7 +61,7 @@ def all_text(blocks):
 
 def test_digest_layout():
     d = digest([
-        cand(1, 85, source="remoteok", salary="$60k-$80k"),
+        cand(1, 85, source="acme", salary="$60k-$80k"),
         cand(2, 75, Category.AUTOMATION, source="himalayas"),
         cand(3, 72, Category.TECH_ENTRY, source="hn"),
         cand(4, 40),  # below threshold: not shown
@@ -77,7 +77,7 @@ def test_digest_layout():
     assert job1.startswith("*<https://jobs.example.com/1|Software Engineer 1>*")
     assert "Company 1 · *85*/100 · $60k-$80k" in job1
     assert "reason 1" in job1
-    assert "_via Remote OK_" in job1
+    assert "_via Acme Jobs_" in job1
     assert "_via Himalayas_" in text
     assert "_via hn_" in text  # unknown label falls back to the source key
     assert "Software Engineer 4" not in text

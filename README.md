@@ -28,10 +28,8 @@ pipeline does the sorting so the human time goes into applying.
 ```mermaid
 flowchart TD
     cron["GitHub Actions<br/>daily cron 02:17 UTC, 04:47 UTC backup + manual button"] --> fetch
-    subgraph fetch["Fetch (5 public feeds)"]
+    subgraph fetch["Fetch (3 public feeds)"]
         himalayas[Himalayas API]
-        wwr[We Work Remotely RSS]
-        remoteok[Remote OK API]
         remotive[Remotive API]
         hn[HN Who is hiring<br/>via Algolia]
     end
@@ -45,7 +43,7 @@ flowchart TD
     draft --> slack["One Slack digest<br/>(or a failure notice)"]
 ```
 
-1. **Fetch** about 1,100 listings a day from five boards. Every request sends an honest
+1. **Fetch** about 650 listings a day from three boards. Every request sends an honest
    User-Agent, a timeout and one retry. A board that fails is reported and skipped; it never
    stops the run.
 2. **Filter** with plain, unit-tested rules (below). About a third survive.
@@ -63,8 +61,6 @@ flowchart TD
 | Board | Feed | Attribution |
 |---|---|---|
 | [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas page and is credited "via Himalayas". |
-| [We Work Remotely](https://weworkremotely.com) | Public RSS feeds | Links to the WWR listing, credited "via We Work Remotely". |
-| [Remote OK](https://remoteok.com) | Public JSON API | Its terms require a link back to the Remote OK URL and naming Remote OK as the source: both are in every Sheet row (`source`, `link`) and every digest entry. |
 | [Remotive](https://remotive.com) | Public JSON API | Its terms require a link back and credit, and forbid republishing to other job boards. Jobs are only sent to one private Slack channel and Sheet. |
 | [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the original HN comment, credited "via HN Who is hiring". |
 
@@ -222,7 +218,7 @@ python -m jobagent sources         # list the boards
 | `--local` | Like `--dry-run`, but records rows in `~/.config/job-agent/state/`, so a second run dedupes. |
 | `--no-llm` | Skip scoring and drafting (zero LLM cost). |
 | `--limit N` | Score at most N jobs this run (default 200), so a backlog spreads over a few days. |
-| `--sources a,b` | Only these boards, e.g. `--sources wwr,remotive`. |
+| `--sources a,b` | Only these boards, e.g. `--sources himalayas,hn`. |
 
 Tuning lives in environment variables: `SCORE_THRESHOLD` (default 70), `DIGEST_MAX_JOBS`
 (12), `MAX_SCORED_PER_RUN` (200), `LLM_PROVIDER` (`gemini`, or `ollama` for local runs). See [.env.example](.env.example).

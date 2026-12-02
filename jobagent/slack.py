@@ -2,7 +2,7 @@
 
 - Block Kit layout: a header with the date and count, one section per category, each job
   with a linked title, company, score, salary, the one-line reason and "via <source>"
-  (RemoteOK and Remotive require the credit), then a footer linking the Sheet.
+  (credit to the board that listed it), then a footer linking the Sheet.
 - An empty day still sends a message, so silence always means the run broke.
 - Job text is untrusted: &, < and > are escaped so it can't inject links or mentions, and
   every field is cut to fit Slack's limits (50 blocks, 3,000 characters per text field).

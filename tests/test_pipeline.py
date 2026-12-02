@@ -43,12 +43,12 @@ def test_failing_source_does_not_stop_the_run():
 def test_in_run_duplicates_keep_first_source():
     job = make_job(1)
     a = FakeSource("himalayas", [make_job(1, source="himalayas")])
-    b = FakeSource("wwr", [make_job(1, source="wwr")])
+    b = FakeSource("board-a", [make_job(1, source="board-a")])
     result, _, _ = go([a, b], scorer=FakeScorer({job.id: 80}))
     assert result.stats.duplicates_in_run == 1
     assert len(result.candidates) == 1
     assert result.candidates[0].job.source == "himalayas"
-    assert result.candidates[0].also_on == ("wwr",)
+    assert result.candidates[0].also_on == ("board-a",)
 
 
 def test_already_tracked_jobs_are_skipped():

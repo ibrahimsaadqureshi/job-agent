@@ -10,7 +10,7 @@ import pytest
 
 from jobagent import sources
 from jobagent.interfaces import Source
-from jobagent.sources import himalayas, hn, remoteok, remotive, wwr
+from jobagent.sources import himalayas, hn, remotive
 from jobagent.sources._util import fix_mojibake, format_salary, html_to_text
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -28,11 +28,11 @@ def by_title(jobs, title):
 
 
 def test_registry_order_and_protocol():
-    assert [s.name for s in sources.ALL_SOURCES] == ["himalayas", "wwr", "remoteok", "remotive", "hn"]
+    assert [s.name for s in sources.ALL_SOURCES] == ["himalayas", "remotive", "hn"]
     for s in sources.ALL_SOURCES:
         assert isinstance(s, Source)
         assert s.label
-    assert [s.name for s in sources.get_sources(["hn", "wwr"])] == ["wwr", "hn"]
+    assert [s.name for s in sources.get_sources(["hn", "himalayas"])] == ["himalayas", "hn"]
 
 
 # --- Himalayas ------------------------------------------------------------------------
@@ -100,58 +100,6 @@ def test_himalayas_fetch_dedupes_by_guid_and_stops_on_short_page():
     assert len(jobs) == 8  # the same 8 every time, deduped
     assert len(session.calls) == 4  # 2 queries x 2 scopes, no second page
     assert {tuple(sorted(p)) for _, p in session.calls} == {("country", "q"), ("q", "worldwide")}
-
-
-# --- We Work Remotely -----------------------------------------------------------------
-
-
-def test_wwr_parse():
-    jobs = wwr.parse((FIXTURES / "wwr.rss").read_bytes())
-    assert len(jobs) == 11  # the empty item at the end is skipped
-    first = jobs[0]
-    assert (first.company, first.title, first.location) == ("GitLab", "Senior TA Operations Specialist", "USA Only")
-    assert first.posted_at == datetime(2026, 11, 24, 17, 1, 17, tzinfo=timezone.utc)
-    assert first.url.startswith("https://weworkremotely.com/remote-jobs/")
-
-    poland = by_title(jobs, "Backend Engineer, Trusted Agentic Development")
-    assert poland.location == "Anywhere in the World (Poland)"
-    assert poland.location_restrictions == ("Poland",)
-
-    cockroach = by_title(jobs, "Member of Technical Staff (Storage)")
-    assert cockroach.location_restrictions == ("United States of America", "Canada")
-
-    customer_io = next(j for j in jobs if j.company == "Customer.io")
-    assert customer_io.title == "Senior Software Engineer, Backend"
-    assert customer_io.tags == ()  # no skills listed; the board category is not a tag
-    assert "Headquarters" in customer_io.description and "&lt;" not in customer_io.description
-
-
-# --- Remote OK ------------------------------------------------------------------------
-
-
-def test_remoteok_parse_skips_legal_notice():
-    jobs = remoteok.parse(load_json("remoteok.json"))
-    assert len(jobs) == 10
-    gitlab = jobs[0]
-    assert gitlab.title == "Senior Manager, Enterprise Application Development Engineering"
-    assert gitlab.location == "US Only"
-    assert gitlab.url.startswith("https://remoteOK.com/remote-jobs/")  # link back to Remote OK
-    assert gitlab.salary == ""  # 0/0 means not listed
-    assert gitlab.tags == ("devops",)
-    assert gitlab.source_id == "1138079"
-
-    thrive = next(j for j in jobs if j.company == "Thrive")
-    assert thrive.location == ""
-    assert thrive.salary == "$128k / year"
-
-    munich = next(j for j in jobs if j.company == "Wemolo")
-    assert munich.location == "München"  # mojibake repaired
-
-
-def test_remoteok_label_credits_them():
-    assert remoteok.RemoteOkSource.label == "Remote OK"
-    with pytest.raises(ValueError):
-        remoteok.parse({"not": "a list"})
 
 
 # --- Remotive -------------------------------------------------------------------------

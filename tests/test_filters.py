@@ -13,7 +13,7 @@ STACK, AUTOMATION, ENTRY = Category.STACK, Category.AUTOMATION, Category.TECH_EN
 
 
 def verdict_for_title(title: str):
-    return filters.evaluate(make_job(title=title, description="", location="Worldwide", source="wwr", tags=()))
+    return filters.evaluate(make_job(title=title, description="", location="Worldwide", source="board-a", tags=()))
 
 
 # --- Titles ---------------------------------------------------------------------------
@@ -255,7 +255,7 @@ def test_structured_restrictions_win_over_text():
 def test_hn_bare_remote_is_dropped():
     # HN posts that only say REMOTE are nearly always US-remote.
     assert filters.evaluate(make_job(source="hn", title="Software Engineer", location="Remote")).reason == LOCATION
-    assert filters.evaluate(make_job(source="remoteok", title="Software Engineer", location="Remote")).location_rule == "unspecified"
+    assert filters.evaluate(make_job(source="board-b", title="Software Engineer", location="Remote")).location_rule == "unspecified"
 
 
 # --- Work authorization ---------------------------------------------------------------
