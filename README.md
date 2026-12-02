@@ -59,16 +59,25 @@ flowchart TD
 
 | Board | Feed | Attribution |
 |---|---|---|
-| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas page and is credited "via Himalayas". |
-| [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the original HN comment, credited "via HN Who is hiring". |
+| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas apply link and is credited "via Himalayas". Its Apply currently asks for a free Himalayas sign-up and its data has no employer link; it stays for now as the main source of Pakistan-eligible jobs, to be revisited once direct company sources are added. |
+| [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the first employer link in the post (or the HN comment when it has none), credited "via HN Who is hiring". Posts whose only links are LinkedIn or YC Work at a Startup are dropped. |
 
 Only public APIs and feeds are used. Nothing is scraped, and there's no login anywhere.
+
+**Free to apply.** Every link in the Sheet and in Slack goes to the job's apply page when the
+source gives one, and to the source's own page otherwise. Boards whose Apply button leads to a
+paywall or a forced job-board account are not used: Remote OK (Premium paywall), We Work
+Remotely (account sign-up) and Remotive (pushes "Unlock all jobs"; only a few listings had a
+usable employer link, and its terms require linking back to Remotive) were removed in December
+2026.
 
 ## Filtering
 
 All rules match whole words, not substrings (so "ai" doesn't match "maintain"), and each has
 a table of real-world cases in the tests.
 
+- **Free to apply**: a job whose apply link needs a job-board account (LinkedIn, or YC's Work
+  at a Startup) is dropped and counted as `gated-apply` in the run log.
 - **Category** (decides the digest section): `stack` (TypeScript, React, Node and friends),
   `automation` (n8n, Zapier, Make, CRM/RevOps engineering, integrations) and `tech-entry`
   (any other technical role that's entry-level or open to learning: other languages, QA,
