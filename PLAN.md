@@ -136,6 +136,10 @@ model and provider swaps stay trivial.
 
 ## 2. Sources
 
+> **Update, 2026-12-02 (v3 session 1.5a):** Remote OK, We Work Remotely and Remotive were
+> removed because their Apply buttons need a paid plan or a job-board account. Only Himalayas
+> and HN remain until session 1.5b adds direct company sources. See section 11.
+
 I verified each one **live on 2026-11-25**: all returned HTTP 200 with parseable data.
 
 | Source | Endpoint | Format | What I saw | Notes |
@@ -691,3 +695,37 @@ Never paste a key into a chat. Open the file with
     report; nothing changes until they choose.
   - 401 tests pass. Not yet done: the owner's Slack app steps, the live `--dry-run` and a
     manual Actions run.
+- **2026-12-02: v3 session 1.5a done, direct-apply check, removals and link bug (branch
+  `v3-s1.5a-direct-apply`).** Section 1.5's box stays unticked until 1.5b.
+  - **Apply check** (owner's browser checks; decisions approved by the owner):
+
+    | Source | Checked | Where Apply leads | Decision |
+    |---|---|---|---|
+    | Himalayas | 11 jobs, real Chrome | all 11 to Himalayas sign-up (/signup/talent); page data has only the company homepage | Keep for now (owner), revisit after 1.5b |
+    | Remotive | 1 page + 16 API jobs | pages push 'Unlock all jobs'/log-in; 3/16 had a usable employer link; terms require link back + credit | Remove (owner approved) |
+    | HN Who is hiring | 12 posts | 11/12 employer site or ATS (Greenhouse, Lever, Ashby, Workday); 1 YC Work at a Startup needs sign-in; some LinkedIn-only | Keep, skip LinkedIn/YC-only posts |
+    | Remote OK | owner, 2026-11-26 | Premium paywall | Remove |
+    | We Work Remotely | owner, 2026-11-26 | forced account register | Remove |
+
+  - **Removed:** Remote OK, We Work Remotely and Remotive (modules, fixtures, tests, registry
+    entries, README rows and attribution text, and the RSS date helper only WWR used).
+    `ALL_SOURCES` is now `himalayas, hn`. Remotive's terms required a link back with credit,
+    so with it gone no kept source needs the `source link` Sheet column; it was not added.
+  - **Himalayas kept unchanged** by the owner's decision: Apply leads to a Himalayas sign-up
+    and its data holds no employer link, but it is the main source of Pakistan-eligible jobs.
+    No flag was added. Revisit after 1.5b, once direct company sources show how many jobs
+    they bring.
+  - **Link bug fixed:** `Job.link` (in `models.py`) returns `apply_url` when it is an http(s)
+    link, else `url`. The Sheet's `link` column, the text digest and both Slack layouts use
+    it; the bot reuses `slack.job_text`/`job_line`, so it is covered too. The job id still
+    comes from `url`, so cross-run dedupe is unchanged.
+  - **HN free-to-apply rule:** `filters.gated_apply_link` flags LinkedIn (`linkedin.com`,
+    `lnkd.in`) and YC Work at a Startup (`ycombinator.com/companies/*/jobs`,
+    `workatastartup.com`). The HN parser takes a post's first link that isn't gated; if all of
+    its links are gated, that link stays and `filters.evaluate` drops the job as `gated-apply`
+    (first check, counted on the run log's `dropped:` line). Posts with no link keep the HN
+    comment as their link.
+  - **Expect fewer jobs** until 1.5b: the 2026-11-25 dry run kept 87 WWR, 3 Remote OK and
+    4 Remotive jobs out of 353. Gemini budget: no new requests (fewer jobs reach the scorer).
+  - 436 tests pass. Not run here: the live `--dry-run` (a later verify step does it).
+  - **Next: session 1.5b** (Greenhouse, Lever, Ashby sources, company list, registry order).
