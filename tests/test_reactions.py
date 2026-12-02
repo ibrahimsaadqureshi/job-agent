@@ -4,12 +4,24 @@ from jobagent import reactions as rx
 from jobagent.sheet import STATUS_CHOICES
 
 
+def status_for(names):
+    """The status a first sync of these reactions sets on a "new" row ("new" = no stage)."""
+    change = rx.decide("new", "", names)
+    return change.status if change else "new"
+
+
+def seen(names):
+    """The `reactions_seen` value a first sync of these reactions records."""
+    change = rx.decide("new", "", names)
+    return change.reactions_seen if change else ""
+
+
 def test_each_status_emoji_maps_to_its_status():
-    assert rx.status_for(["white_check_mark"]) == "applied"
-    assert rx.status_for(["-1"]) == "skipped"
-    assert rx.status_for(["microphone"]) == "interviewing"
-    assert rx.status_for(["x"]) == "rejected"
-    assert rx.status_for(["tada"]) == "offer"
+    assert status_for(["white_check_mark"]) == "applied"
+    assert status_for(["-1"]) == "skipped"
+    assert status_for(["microphone"]) == "interviewing"
+    assert status_for(["x"]) == "rejected"
+    assert status_for(["tada"]) == "offer"
 
 
 def test_every_mapped_status_is_a_sheet_dropdown_choice():
@@ -27,23 +39,23 @@ def test_every_mapped_status_is_a_sheet_dropdown_choice():
     ],
 )
 def test_the_furthest_stage_wins(names, expected):
-    assert rx.status_for(names) == expected
+    assert status_for(names) == expected
 
 
 def test_request_and_unknown_emojis_set_no_status():
-    assert rx.status_for(["page_facing_up", "incoming_envelope", "eyes"]) is None
-    assert rx.status_for([]) is None
+    assert status_for(["page_facing_up", "incoming_envelope", "eyes"]) == "new"
+    assert status_for([]) == "new"
 
 
 def test_reactions_seen_records_known_emojis_only_in_a_stable_order():
-    assert rx.encode(["page_facing_up", "eyes", "white_check_mark", "incoming_envelope"]) == "applied,email,resume"
-    assert rx.encode(["eyes"]) == ""
+    assert seen(["page_facing_up", "eyes", "white_check_mark", "incoming_envelope"]) == "applied,email,resume"
+    assert seen(["eyes"]) == ""
 
 
 def test_skin_tones_and_aliases_count_as_the_same_emoji():
-    assert rx.encode(["-1::skin-tone-3"]) == "skipped"
-    assert rx.encode(["thumbsdown", "-1"]) == "skipped"
-    assert rx.encode(["heavy_check_mark"]) == "applied"
+    assert seen(["-1::skin-tone-3"]) == "skipped"
+    assert seen(["thumbsdown", "-1"]) == "skipped"
+    assert seen(["heavy_check_mark"]) == "applied"
 
 
 def test_decode_ignores_spaces_and_junk():

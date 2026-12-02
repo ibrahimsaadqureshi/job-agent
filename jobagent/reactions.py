@@ -19,7 +19,6 @@ from typing import Iterable
 
 # Furthest stage last.
 STAGES: tuple[str, ...] = ("skipped", "rejected", "applied", "interviewing", "offer")
-REQUESTS: tuple[str, ...] = ("resume", "email")
 
 # Slack reaction name -> the word recorded in `reactions_seen`.
 EMOJI: dict[str, str] = {
@@ -49,11 +48,6 @@ def words(names: Iterable[str]) -> frozenset[str]:
     return frozenset(EMOJI[n.split("::")[0]] for n in names if n.split("::")[0] in EMOJI)
 
 
-def encode(names: Iterable[str]) -> str:
-    """The `reactions_seen` value for these reactions."""
-    return ",".join(sorted(words(names)))
-
-
 def decode(value: str) -> frozenset[str]:
     """The words in a `reactions_seen` cell; anything unknown (a stray hand edit) is ignored."""
     return frozenset(w.strip() for w in str(value or "").split(",")) & KNOWN
@@ -62,11 +56,6 @@ def decode(value: str) -> frozenset[str]:
 def _stage(seen: frozenset[str]) -> str | None:
     found = [s for s in STAGES if s in seen]
     return found[-1] if found else None
-
-
-def status_for(names: Iterable[str]) -> str | None:
-    """The status these reactions point to (furthest stage wins), or None."""
-    return _stage(words(names))
 
 
 def decide(status: str, reactions_seen: str, names: Iterable[str]) -> Change | None:
