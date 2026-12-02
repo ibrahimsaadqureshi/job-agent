@@ -30,7 +30,7 @@ class Job:
     so downstream code never has to null-check strings.
     """
 
-    source: str  # source key, e.g. "remoteok", "wwr", "hn"
+    source: str  # source key, e.g. "himalayas", "hn"
     url: str  # the source's own page for the posting (required, for attribution)
     title: str
     company: str
@@ -40,8 +40,8 @@ class Job:
     salary: str = ""  # human-readable, e.g. "$60k-$80k / year"; "" when not listed
     tags: tuple[str, ...] = ()  # source tags / skills, lowercased
     apply_url: str = ""  # direct application link if different from url
-    # Structured eligibility data when the source has it (e.g. Himalayas country list,
-    # WWR "region"). Empty tuple means "the source gave no structured restriction".
+    # Structured eligibility data when the source has it (e.g. Himalayas country list).
+    # Empty tuple means "the source gave no structured restriction".
     location_restrictions: tuple[str, ...] = ()
     source_id: str = ""  # the source's own id, if any
 
@@ -49,6 +49,14 @@ class Job:
     def id(self) -> str:
         """Stable id used for cross-run dedupe and as the Sheet's `id` column."""
         return job_id(self.url)
+
+    @property
+    def link(self) -> str:
+        """The link to show the owner: the direct apply page when the source gives a web
+        link, else the source's own page. Every Sheet row and Slack or text digest uses this."""
+        if self.apply_url.lower().startswith(("https://", "http://")):
+            return self.apply_url
+        return self.url
 
 
 @dataclass(frozen=True)
@@ -161,7 +169,7 @@ class TrackerRow:
             source=source,
             company=c.job.company,
             title=c.job.title,
-            link=c.job.url,
+            link=c.job.link,
             location_rule=c.verdict.location_rule,
             salary=c.job.salary,
             score=a.score if a else None,

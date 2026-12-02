@@ -67,7 +67,7 @@ def render_text(digest: Digest) -> str:
             lines.append(f"[{c.score}] {j.title} at {j.company}{salary}")
             if c.assessment and c.assessment.reason:
                 lines.append(f"     {c.assessment.reason}")
-            lines.append(f"     via {j.source}: {j.url}")
+            lines.append(f"     via {j.source}: {j.link}")
     if not digest.is_empty:
         lines.append("")
         lines.append(f"{s.total_fetched} fetched, {s.kept} passed filters, {s.new} new, {s.scored} scored.")

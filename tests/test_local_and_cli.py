@@ -139,7 +139,7 @@ def test_build_production_pieces(monkeypatch):
     assert isinstance(cli.build_tracker(cli.Settings(sheet_id="x", google_service_account_json=good), "production"), SheetTracker)
     n = cli.build_notifier(cli.Settings(slack_webhook_url="https://hooks.example/x"), "production")
     assert isinstance(n, SlackNotifier)
-    assert n.labels["remoteok"] == "Remote OK"
+    assert n.labels["himalayas"] == "Himalayas"
 
 
 def test_the_bot_is_used_when_token_and_channel_are_set(capsys):

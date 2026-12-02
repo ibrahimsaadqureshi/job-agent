@@ -2,7 +2,7 @@
 
 - Block Kit layout: a header with the date and count, one section per category, each job
   with a linked title, company, score, salary, the one-line reason and "via <source>"
-  (RemoteOK and Remotive require the credit), then a footer linking the Sheet.
+  (credit to the board that listed it), then a footer linking the Sheet.
 - An empty day still sends a message, so silence always means the run broke.
 - Job text is untrusted: &, < and > are escaped so it can't inject links or mentions, and
   every field is cut to fit Slack's limits (50 blocks, 3,000 characters per text field).
@@ -80,7 +80,7 @@ def _stats_line(digest: Digest) -> str:
 def job_text(c: Candidate, labels: dict[str, str]) -> str:
     j = c.job
     title = _cut(j.title, 150) or "Untitled role"
-    parts = [f"*{_link(j.url, title)}*"]
+    parts = [f"*{_link(j.link, title)}*"]
     line = [escape(_cut(j.company, 80)) or "Unknown company", f"*{c.score}*/100"]
     if j.salary:
         line.append(escape(_cut(j.salary, 60)))
@@ -95,7 +95,7 @@ def job_line(c: Candidate) -> str:
     """One compact line: score, linked title, company."""
     j = c.job
     title = _cut(j.title, 120) or "Untitled role"
-    return f"*{c.score}* · {_link(j.url, title)} · {escape(_cut(j.company, 60)) or 'Unknown company'}"
+    return f"*{c.score}* · {_link(j.link, title)} · {escape(_cut(j.company, 60)) or 'Unknown company'}"
 
 
 def digest_title(digest: Digest) -> str:

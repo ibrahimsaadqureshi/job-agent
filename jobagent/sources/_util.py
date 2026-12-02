@@ -5,7 +5,6 @@ from __future__ import annotations
 import html
 import re
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 
 from bs4 import BeautifulSoup
 
@@ -58,19 +57,6 @@ def from_iso(value: object) -> datetime | None:
     try:
         dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
-
-
-def from_rfc822(value: object) -> datetime | None:
-    """RSS pubDate ("Wed, 25 Nov 2026 06:03:11 +0000") to aware UTC."""
-    if not value:
-        return None
-    try:
-        dt = parsedate_to_datetime(str(value))
-    except (TypeError, ValueError):
         return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)

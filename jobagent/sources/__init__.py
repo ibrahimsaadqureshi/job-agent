@@ -12,11 +12,8 @@ from __future__ import annotations
 from jobagent.interfaces import Source
 from jobagent.sources.himalayas import HimalayasSource
 from jobagent.sources.hn import HnSource
-from jobagent.sources.remoteok import RemoteOkSource
-from jobagent.sources.remotive import RemotiveSource
-from jobagent.sources.wwr import WwrSource
 
-ALL_SOURCES: list[Source] = [HimalayasSource(), WwrSource(), RemoteOkSource(), RemotiveSource(), HnSource()]
+ALL_SOURCES: list[Source] = [HimalayasSource(), HnSource()]
 
 
 def get_sources(names: list[str] | None = None) -> list[Source]:

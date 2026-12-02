@@ -115,6 +115,15 @@ def test_header_lists_jobs_in_one_line_when_top_jobs_get_their_own_messages():
     assert "reason 1" not in text_of(session.posts[0])
 
 
+def test_the_header_and_job_message_link_to_the_apply_page():
+    session = FakeSession()
+    notifier(session).send(digest([cand(1, 95, apply_url="https://acme.example/careers/1")], top_n=1))
+    header, job_msg = session.posts[0], session.posts[1]
+    for post in (header, job_msg):
+        assert "https://acme.example/careers/1" in text_of(post)
+        assert "jobs.example.com" not in text_of(post)
+
+
 def test_empty_day_still_sends_a_header():
     session = FakeSession()
     notifier(session).send(digest([]))

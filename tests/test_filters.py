@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from jobagent import filters
-from jobagent.filters import LOCATION, NON_TECH, SENIORITY, WORK_AUTHORIZATION
+from jobagent.filters import GATED_APPLY, LOCATION, NON_TECH, SENIORITY, WORK_AUTHORIZATION
 from jobagent.models import Category
 from fakes import make_job
 
@@ -13,7 +13,7 @@ STACK, AUTOMATION, ENTRY = Category.STACK, Category.AUTOMATION, Category.TECH_EN
 
 
 def verdict_for_title(title: str):
-    return filters.evaluate(make_job(title=title, description="", location="Worldwide", source="wwr", tags=()))
+    return filters.evaluate(make_job(title=title, description="", location="Worldwide", source="board-a", tags=()))
 
 
 # --- Titles ---------------------------------------------------------------------------
@@ -255,7 +255,7 @@ def test_structured_restrictions_win_over_text():
 def test_hn_bare_remote_is_dropped():
     # HN posts that only say REMOTE are nearly always US-remote.
     assert filters.evaluate(make_job(source="hn", title="Software Engineer", location="Remote")).reason == LOCATION
-    assert filters.evaluate(make_job(source="remoteok", title="Software Engineer", location="Remote")).location_rule == "unspecified"
+    assert filters.evaluate(make_job(source="board-b", title="Software Engineer", location="Remote")).location_rule == "unspecified"
 
 
 # --- Work authorization ---------------------------------------------------------------
@@ -323,4 +323,54 @@ def test_required_years(text, years):
 
 
 def test_drop_labels_are_the_fixed_set():
-    assert filters.DROP_LABELS == ("non-tech", "seniority", "location", "work-authorization")
+    assert filters.DROP_LABELS == ("non-tech", "seniority", "location", "work-authorization", "gated-apply")
+
+
+# --- Free to apply --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.linkedin.com/jobs/view/4012345678",
+        "https://linkedin.com/company/acme/jobs/",
+        "https://pk.linkedin.com/jobs/view/1",
+        "https://lnkd.in/dAbC123",
+        "https://www.ycombinator.com/companies/acme/jobs",
+        "https://www.ycombinator.com/companies/acme/jobs/AbC12-founding-engineer",
+        "https://ycombinator.com/companies/acme/jobs?ref=hn",
+        "https://www.workatastartup.com/jobs/12345",
+        "https://workatastartup.com/companies/acme",
+        "  HTTPS://WWW.LINKEDIN.COM/jobs/view/1  ",
+    ],
+)
+def test_linkedin_and_yc_work_at_a_startup_links_are_gated(url):
+    assert filters.gated_apply_link(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://acme.com/careers",
+        "https://boards.greenhouse.io/acme/jobs/1",
+        "https://jobs.lever.co/acme/1",
+        "https://jobs.ashbyhq.com/acme",
+        "https://notlinkedin.com/jobs",
+        "https://linkedin.com.evil.example/jobs",
+        "https://acme.com/apply?ref=linkedin.com",
+        "https://www.ycombinator.com/companies/acme",  # the company page, not the jobs list
+        "https://news.ycombinator.com/item?id=1",
+        "mailto:jobs@linkedin.com",
+        "http://[broken",
+        "",
+    ],
+)
+def test_employer_sites_and_ats_links_are_free(url):
+    assert not filters.gated_apply_link(url)
+
+
+def test_a_job_whose_apply_link_needs_a_job_board_account_is_dropped():
+    gated = make_job(1, apply_url="https://www.linkedin.com/jobs/view/1")
+    assert filters.evaluate(gated).reason == GATED_APPLY
+    assert filters.evaluate(make_job(1, apply_url="https://acme.com/careers")).keep
+    assert filters.evaluate(make_job(1, apply_url="")).keep  # no link: the source's page decides

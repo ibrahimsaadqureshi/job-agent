@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from jobagent import sources
+from jobagent import filters, sources
 from jobagent.interfaces import Source
-from jobagent.sources import himalayas, hn, remoteok, remotive, wwr
+from jobagent.sources import himalayas, hn
 from jobagent.sources._util import fix_mojibake, format_salary, html_to_text
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -28,11 +28,11 @@ def by_title(jobs, title):
 
 
 def test_registry_order_and_protocol():
-    assert [s.name for s in sources.ALL_SOURCES] == ["himalayas", "wwr", "remoteok", "remotive", "hn"]
+    assert [s.name for s in sources.ALL_SOURCES] == ["himalayas", "hn"]
     for s in sources.ALL_SOURCES:
         assert isinstance(s, Source)
         assert s.label
-    assert [s.name for s in sources.get_sources(["hn", "wwr"])] == ["wwr", "hn"]
+    assert [s.name for s in sources.get_sources(["hn", "himalayas"])] == ["himalayas", "hn"]
 
 
 # --- Himalayas ------------------------------------------------------------------------
@@ -102,74 +102,6 @@ def test_himalayas_fetch_dedupes_by_guid_and_stops_on_short_page():
     assert {tuple(sorted(p)) for _, p in session.calls} == {("country", "q"), ("q", "worldwide")}
 
 
-# --- We Work Remotely -----------------------------------------------------------------
-
-
-def test_wwr_parse():
-    jobs = wwr.parse((FIXTURES / "wwr.rss").read_bytes())
-    assert len(jobs) == 11  # the empty item at the end is skipped
-    first = jobs[0]
-    assert (first.company, first.title, first.location) == ("GitLab", "Senior TA Operations Specialist", "USA Only")
-    assert first.posted_at == datetime(2026, 11, 24, 17, 1, 17, tzinfo=timezone.utc)
-    assert first.url.startswith("https://weworkremotely.com/remote-jobs/")
-
-    poland = by_title(jobs, "Backend Engineer, Trusted Agentic Development")
-    assert poland.location == "Anywhere in the World (Poland)"
-    assert poland.location_restrictions == ("Poland",)
-
-    cockroach = by_title(jobs, "Member of Technical Staff (Storage)")
-    assert cockroach.location_restrictions == ("United States of America", "Canada")
-
-    customer_io = next(j for j in jobs if j.company == "Customer.io")
-    assert customer_io.title == "Senior Software Engineer, Backend"
-    assert customer_io.tags == ()  # no skills listed; the board category is not a tag
-    assert "Headquarters" in customer_io.description and "&lt;" not in customer_io.description
-
-
-# --- Remote OK ------------------------------------------------------------------------
-
-
-def test_remoteok_parse_skips_legal_notice():
-    jobs = remoteok.parse(load_json("remoteok.json"))
-    assert len(jobs) == 10
-    gitlab = jobs[0]
-    assert gitlab.title == "Senior Manager, Enterprise Application Development Engineering"
-    assert gitlab.location == "US Only"
-    assert gitlab.url.startswith("https://remoteOK.com/remote-jobs/")  # link back to Remote OK
-    assert gitlab.salary == ""  # 0/0 means not listed
-    assert gitlab.tags == ("devops",)
-    assert gitlab.source_id == "1138079"
-
-    thrive = next(j for j in jobs if j.company == "Thrive")
-    assert thrive.location == ""
-    assert thrive.salary == "$128k / year"
-
-    munich = next(j for j in jobs if j.company == "Wemolo")
-    assert munich.location == "München"  # mojibake repaired
-
-
-def test_remoteok_label_credits_them():
-    assert remoteok.RemoteOkSource.label == "Remote OK"
-    with pytest.raises(ValueError):
-        remoteok.parse({"not": "a list"})
-
-
-# --- Remotive -------------------------------------------------------------------------
-
-
-def test_remotive_parse():
-    jobs = remotive.parse(load_json("remotive.json"))
-    assert len(jobs) == 8
-    rails = by_title(jobs, "Tech Lead Full-Stack Rails Engineer")
-    assert rails.company == "Mitre Media"
-    assert rails.location == "USA, Canada, USA timezones"
-    assert rails.salary == "$170k - $200k"
-    assert rails.posted_at == datetime(2026, 11, 14, 20, 33, 53, tzinfo=timezone.utc)
-    assert rails.url.startswith("https://remotive.com/")
-    assert "docker" in rails.tags
-    assert remotive.RemotiveSource.label == "Remotive"
-
-
 # --- HN Who is hiring -----------------------------------------------------------------
 
 
@@ -218,6 +150,30 @@ def test_hn_parse_header(line, expected):
 def test_hn_header_skips_update_paragraph():
     text = "UPDATE: roles filled.<p>Bridge | AI Consultant | REMOTE (US)<p>More text"
     assert hn.header_line(text) == "Bridge | AI Consultant | REMOTE (US)"
+
+
+def _post(body: str) -> dict:
+    return {"id": 7, "author": "someone", "created_at_i": 1764547200, "text": "Acme | Software Engineer | REMOTE (Worldwide)<p>" + body}
+
+
+def test_hn_apply_link_skips_linkedin_and_yc_for_the_employer_site():
+    job = hn.parse_comment(_post(
+        '<a href="https:&#x2F;&#x2F;www.linkedin.com&#x2F;jobs&#x2F;view&#x2F;1">LinkedIn</a> or '
+        '<a href="https:&#x2F;&#x2F;acme.com&#x2F;careers">our site</a>'
+    ))
+    assert job.apply_url == "https://acme.com/careers"
+
+
+def test_hn_post_with_only_linkedin_or_yc_links_keeps_the_gated_link_for_the_filter():
+    job = hn.parse_comment(_post(
+        '<a href="https:&#x2F;&#x2F;www.ycombinator.com&#x2F;companies&#x2F;acme&#x2F;jobs">YC</a>'
+    ))
+    assert job.apply_url == "https://www.ycombinator.com/companies/acme/jobs"
+    assert filters.evaluate(job).reason == filters.GATED_APPLY
+
+
+def test_hn_post_with_no_links_has_no_apply_url():
+    assert hn.parse_comment(_post("Email jobs at acme dot com")).apply_url == ""
 
 
 # --- helpers --------------------------------------------------------------------------

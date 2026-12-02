@@ -19,8 +19,8 @@ from jobagent.models import Brief, Candidate, Job, RunStats, TrackerRow
 class Source(Protocol):
     """A job board. One module per source in jobagent/sources/."""
 
-    name: str  # short key used in the Sheet's `source` column, e.g. "remoteok"
-    label: str  # human name for attribution, e.g. "Remote OK"
+    name: str  # short key used in the Sheet's `source` column, e.g. "himalayas"
+    label: str  # human name for attribution, e.g. "HN Who is hiring"
 
     def fetch(self, session: requests.Session) -> list[Job]:
         """Return the source's current postings, normalized.

@@ -28,11 +28,8 @@ pipeline does the sorting so the human time goes into applying.
 ```mermaid
 flowchart TD
     cron["GitHub Actions<br/>daily cron 02:17 UTC, 04:47 UTC backup + manual button"] --> fetch
-    subgraph fetch["Fetch (5 public feeds)"]
+    subgraph fetch["Fetch (2 public feeds)"]
         himalayas[Himalayas API]
-        wwr[We Work Remotely RSS]
-        remoteok[Remote OK API]
-        remotive[Remotive API]
         hn[HN Who is hiring<br/>via Algolia]
     end
     fetch --> filter["Filter<br/>tech role? open to Pakistan? not staff/director?"]
@@ -45,7 +42,7 @@ flowchart TD
     draft --> slack["One Slack digest<br/>(or a failure notice)"]
 ```
 
-1. **Fetch** about 1,100 listings a day from five boards. Every request sends an honest
+1. **Fetch** about 630 listings a day from two boards. Every request sends an honest
    User-Agent, a timeout and one retry. A board that fails is reported and skipped; it never
    stops the run.
 2. **Filter** with plain, unit-tested rules (below). About a third survive.
@@ -62,19 +59,25 @@ flowchart TD
 
 | Board | Feed | Attribution |
 |---|---|---|
-| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas page and is credited "via Himalayas". |
-| [We Work Remotely](https://weworkremotely.com) | Public RSS feeds | Links to the WWR listing, credited "via We Work Remotely". |
-| [Remote OK](https://remoteok.com) | Public JSON API | Its terms require a link back to the Remote OK URL and naming Remote OK as the source: both are in every Sheet row (`source`, `link`) and every digest entry. |
-| [Remotive](https://remotive.com) | Public JSON API | Its terms require a link back and credit, and forbid republishing to other job boards. Jobs are only sent to one private Slack channel and Sheet. |
-| [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the original HN comment, credited "via HN Who is hiring". |
+| [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas apply link and is credited "via Himalayas". Its Apply currently asks for a free Himalayas sign-up and its data has no employer link; it stays for now as the main source of Pakistan-eligible jobs, to be revisited once direct company sources are added. |
+| [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the first employer link in the post (or the HN comment when it has none), credited "via HN Who is hiring". Posts whose only links are LinkedIn or YC Work at a Startup are dropped. |
 
 Only public APIs and feeds are used. Nothing is scraped, and there's no login anywhere.
+
+**Free to apply.** Every link in the Sheet and in Slack goes to the job's apply page when the
+source gives one, and to the source's own page otherwise. Boards whose Apply button leads to a
+paywall or a forced job-board account are not used: Remote OK (Premium paywall), We Work
+Remotely (account sign-up) and Remotive (pushes "Unlock all jobs"; only a few listings had a
+usable employer link, and its terms require linking back to Remotive) were removed in December
+2026.
 
 ## Filtering
 
 All rules match whole words, not substrings (so "ai" doesn't match "maintain"), and each has
 a table of real-world cases in the tests.
 
+- **Free to apply**: a job whose apply link needs a job-board account (LinkedIn, or YC's Work
+  at a Startup) is dropped and counted as `gated-apply` in the run log.
 - **Category** (decides the digest section): `stack` (TypeScript, React, Node and friends),
   `automation` (n8n, Zapier, Make, CRM/RevOps engineering, integrations) and `tech-entry`
   (any other technical role that's entry-level or open to learning: other languages, QA,
@@ -222,7 +225,7 @@ python -m jobagent sources         # list the boards
 | `--local` | Like `--dry-run`, but records rows in `~/.config/job-agent/state/`, so a second run dedupes. |
 | `--no-llm` | Skip scoring and drafting (zero LLM cost). |
 | `--limit N` | Score at most N jobs this run (default 200), so a backlog spreads over a few days. |
-| `--sources a,b` | Only these boards, e.g. `--sources wwr,remotive`. |
+| `--sources a,b` | Only these boards, e.g. `--sources himalayas,hn`. |
 
 Tuning lives in environment variables: `SCORE_THRESHOLD` (default 70), `DIGEST_MAX_JOBS`
 (12), `MAX_SCORED_PER_RUN` (200), `LLM_PROVIDER` (`gemini`, or `ollama` for local runs). See [.env.example](.env.example).

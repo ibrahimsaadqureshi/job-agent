@@ -13,6 +13,7 @@ import re
 
 import requests
 
+from jobagent.filters import gated_apply_link
 from jobagent.models import Job
 from jobagent.sources._util import clean, from_epoch, from_iso, html_to_text
 
@@ -89,6 +90,12 @@ def parse_header(line: str) -> tuple[str, str, str]:
     return company, role, location
 
 
+def apply_link(links: list[str]) -> str:
+    """The post's first link that doesn't need a job-board account. When every link does
+    (LinkedIn or YC Work at a Startup only), the first one, so the filter drops the post."""
+    return next((link for link in links if not gated_apply_link(link)), links[0] if links else "")
+
+
 def parse_comment(comment: dict) -> Job | None:
     text = comment.get("text")
     cid = comment.get("id")
@@ -97,7 +104,7 @@ def parse_comment(comment: dict) -> Job | None:
     company, role, location = parse_header(header_line(text))
     if not company:
         return None
-    links = _HREF.findall(text)
+    links = [html.unescape(link) for link in _HREF.findall(text)]
     return Job(
         source="hn",
         url=f"https://news.ycombinator.com/item?id={cid}",
@@ -106,7 +113,7 @@ def parse_comment(comment: dict) -> Job | None:
         location=location,
         description=html_to_text(text),
         posted_at=from_epoch(comment.get("created_at_i")) or from_iso(comment.get("created_at")),
-        apply_url=html.unescape(links[0]) if links else "",
+        apply_url=apply_link(links),
         source_id=str(cid),
     )
 
