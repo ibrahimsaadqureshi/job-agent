@@ -28,9 +28,8 @@ pipeline does the sorting so the human time goes into applying.
 ```mermaid
 flowchart TD
     cron["GitHub Actions<br/>daily cron 02:17 UTC, 04:47 UTC backup + manual button"] --> fetch
-    subgraph fetch["Fetch (3 public feeds)"]
+    subgraph fetch["Fetch (2 public feeds)"]
         himalayas[Himalayas API]
-        remotive[Remotive API]
         hn[HN Who is hiring<br/>via Algolia]
     end
     fetch --> filter["Filter<br/>tech role? open to Pakistan? not staff/director?"]
@@ -43,7 +42,7 @@ flowchart TD
     draft --> slack["One Slack digest<br/>(or a failure notice)"]
 ```
 
-1. **Fetch** about 650 listings a day from three boards. Every request sends an honest
+1. **Fetch** about 630 listings a day from two boards. Every request sends an honest
    User-Agent, a timeout and one retry. A board that fails is reported and skipped; it never
    stops the run.
 2. **Filter** with plain, unit-tested rules (below). About a third survive.
@@ -61,7 +60,6 @@ flowchart TD
 | Board | Feed | Attribution |
 |---|---|---|
 | [Himalayas](https://himalayas.app) | Public search API, `country=Pakistan` and `worldwide=true` | Each job links to its Himalayas page and is credited "via Himalayas". |
-| [Remotive](https://remotive.com) | Public JSON API | Its terms require a link back and credit, and forbid republishing to other job boards. Jobs are only sent to one private Slack channel and Sheet. |
 | [HN "Who is hiring"](https://news.ycombinator.com/submitted?id=whoishiring) | Algolia HN API | Links to the original HN comment, credited "via HN Who is hiring". |
 
 Only public APIs and feeds are used. Nothing is scraped, and there's no login anywhere.

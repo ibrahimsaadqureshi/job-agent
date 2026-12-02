@@ -10,7 +10,7 @@ import pytest
 
 from jobagent import sources
 from jobagent.interfaces import Source
-from jobagent.sources import himalayas, hn, remotive
+from jobagent.sources import himalayas, hn
 from jobagent.sources._util import fix_mojibake, format_salary, html_to_text
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -28,7 +28,7 @@ def by_title(jobs, title):
 
 
 def test_registry_order_and_protocol():
-    assert [s.name for s in sources.ALL_SOURCES] == ["himalayas", "remotive", "hn"]
+    assert [s.name for s in sources.ALL_SOURCES] == ["himalayas", "hn"]
     for s in sources.ALL_SOURCES:
         assert isinstance(s, Source)
         assert s.label
@@ -100,22 +100,6 @@ def test_himalayas_fetch_dedupes_by_guid_and_stops_on_short_page():
     assert len(jobs) == 8  # the same 8 every time, deduped
     assert len(session.calls) == 4  # 2 queries x 2 scopes, no second page
     assert {tuple(sorted(p)) for _, p in session.calls} == {("country", "q"), ("q", "worldwide")}
-
-
-# --- Remotive -------------------------------------------------------------------------
-
-
-def test_remotive_parse():
-    jobs = remotive.parse(load_json("remotive.json"))
-    assert len(jobs) == 8
-    rails = by_title(jobs, "Tech Lead Full-Stack Rails Engineer")
-    assert rails.company == "Mitre Media"
-    assert rails.location == "USA, Canada, USA timezones"
-    assert rails.salary == "$170k - $200k"
-    assert rails.posted_at == datetime(2026, 11, 14, 20, 33, 53, tzinfo=timezone.utc)
-    assert rails.url.startswith("https://remotive.com/")
-    assert "docker" in rails.tags
-    assert remotive.RemotiveSource.label == "Remotive"
 
 
 # --- HN Who is hiring -----------------------------------------------------------------
