@@ -211,8 +211,10 @@ the checker; part 3b will render one-page PDFs and post them into a job's thread
 - **`python -m jobagent resume init`** drafts that file from your resume PDF with one LLM
   request, for you to review. The PDF text is contact-stripped first. Code keeps a bullet
   only if it closely follows the PDF text (every number included), a skill only if the PDF
-  names it, and a bullet's skill tag only if the bullet or the skills list names it; it
-  prints how many it left out. Bullet ids are made by code. It never overwrites an existing
+  names it, a bullet's skill tag only if the bullet or the skills list names it, and an
+  employer, title, date, location, project name, school, degree or education line only if
+  the PDF text shows it as written (a job, project or degree missing its employer, title,
+  start, name, school or degree is left out); it prints how many it left out. Bullet ids are made by code. It never overwrites an existing
   file unless you pass `--force`, and it prints counts only.
 - **Tailoring prompt** (`prompts/tailor.txt`): the job text is untrusted and quoted. The
   model returns a 1–2 line summary, the chosen bullet ids in order, optional light

@@ -105,9 +105,37 @@ def test_unusable_reply_is_none():
     assert parse_draft(json.dumps({"experience": [], "projects": [], "skills": [], "education": []}), RESUME) is None
 
 
-def test_build_draft_data_keeps_required_empty_fields_for_validation():
-    data, _ = build_draft_data({"experience": [{"employer": "X", "bullets": []}]}, RESUME)
-    assert data["experience"][0] == {"employer": "X", "title": "", "start": "", "bullets": []}
+@pytest.mark.parametrize(
+    "field, value",
+    [("employer", "Southwind Labs"), ("title", "Staff Engineer"), ("start", "Mar 2019"), ("employer", "")],
+)
+def test_job_with_an_invented_or_missing_employer_title_or_start_is_left_out(field, value):
+    r = json.loads(reply())
+    r["experience"][0][field] = value
+    data, report = build_draft_data(r, RESUME)
+    assert [e["employer"] for e in data["experience"]] == ["Blue Harbor"]
+    assert report.entries_dropped == 1 and report.bullets_dropped == 0
+
+
+def test_invented_project_name_school_or_degree_leaves_the_entry_out():
+    r = json.loads(reply())
+    r["projects"][0]["name"] = "Wave Watcher"
+    r["education"][0]["degree"] = "MSc Computer Science"
+    data, report = build_draft_data(r, RESUME)
+    assert data["projects"] == [] and data["education"] == [] and report.entries_dropped == 2
+
+
+def test_invented_dates_locations_and_education_lines_are_dropped():
+    r = json.loads(reply())
+    r["experience"][0]["end"] = "Jan 2024"
+    r["experience"][1]["location"] = "Berlin"
+    r["education"][0]["end"] = "2015"
+    r["education"][0]["details"] = ["First-class honours"]
+    master, report = parse_draft(json.dumps(r), RESUME)
+    assert master.experience[0].end == "" and master.experience[1].location == ""
+    assert master.education[0].end == "" and master.education[0].details == ()
+    assert master.experience[0].start == "Mar 2022" and master.education[0].start == "2017"
+    assert report.fields_dropped == 4 and report.entries_dropped == 0
 
 
 def test_draft_master_retries_then_falls_back():
@@ -152,7 +180,7 @@ def test_resume_init_writes_the_draft_and_prints_counts_only(cli_env, capsys):
     assert cli.main(["resume", "init"]) == 0
     out = capsys.readouterr().out
     assert "2 experiences, 1 projects, 4 bullets, 5 skills, 1 education" in out
-    assert "2 skills or skill tags" in out
+    assert "2 skills or skill tags, 0 jobs, projects or degrees" in out
     assert "Northwind" not in out and "billing" not in out and "Riverside" not in out
     assert parse_master_yaml(path.read_text(encoding="utf-8")).counts()["bullets"] == 4
 

@@ -844,8 +844,11 @@ Never paste a key into a chat. Open the file with
     schema, one retry then the next provider) → code checks: a bullet is kept only if it
     closely follows the PDF text (`brief.supported`, now with a line window, numbers
     included), a skill only if the PDF names it, a bullet's skill tag only if its bullet or
-    the skills list names it; ids are made by code → validated by the schema → written with
-    mode 600, never over an existing file without `--force`. Prints counts only.
+    the skills list names it, and employer, title, dates, location, project name, school,
+    degree and education lines only if the PDF text shows them as written (an entry missing
+    a required one is left out and counted); ids are made by code → validated by the schema
+    → written with mode 600, never over an existing file without `--force`. Prints counts
+    only.
   - **Tailoring prompt** (`prompts/tailor.txt`, honesty rules from `draft.txt`, job text
     quoted as untrusted) and `resume/tailor.py`: `TAILOR_SCHEMA` and `parse_tailor` (summary,
     `bullets: [{source_id, rewording}]`, `skills`); extra keys such as dates are ignored.

@@ -394,7 +394,9 @@ def cmd_resume_init(args: argparse.Namespace) -> int:
     print(f"Wrote the draft master resume to {shown}: {counts}.")
     print(
         f"Left out because the PDF text doesn't show them: {report.bullets_dropped} bullets, "
-        f"{report.skills_dropped} skills or skill tags."
+        f"{report.skills_dropped} skills or skill tags, {report.entries_dropped} jobs, projects or "
+        f"degrees (employer, title, start, name, school or degree), {report.fields_dropped} other "
+        "fields (dates, locations, education lines)."
     )
     print("Open the file, check every line, and fix or add what is missing.")
     return 0

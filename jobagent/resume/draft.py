@@ -6,8 +6,11 @@
   (DRAFT_SCHEMA). Unusable output gets one retry, then the next provider.
 - Code checks, not only prompt rules: a bullet is kept only if it closely follows the PDF
   text (brief.supported, every number included); a skill only if the PDF names it; a
-  bullet's skill tag only if its bullet or the skills list names it. Dropped items are
-  counted so the owner can add them back by hand.
+  bullet's skill tag only if its bullet or the skills list names it. Employer, title,
+  location, dates, project names, school, degree and education lines are kept only if the
+  PDF text shows them as written; a job, project or degree whose employer, title, start,
+  name, school or degree isn't shown is left out. Dropped items are counted so the owner
+  can add them back by hand.
 - Bullet ids are made by code (employer or project name + a number), never by the model.
 - The result passes master.parse_master before anything is written. The file is written
   outside the repo with owner-only permissions and is never overwritten without --force.
@@ -105,6 +108,8 @@ class DraftError(RuntimeError):
 class DraftReport:
     bullets_dropped: int = 0  # not found in the PDF text
     skills_dropped: int = 0  # skills or skill tags the PDF / bullet doesn't name
+    entries_dropped: int = 0  # jobs, projects or degrees whose required fields the PDF doesn't show
+    fields_dropped: int = 0  # other fields (dates, locations, education lines) the PDF doesn't show
 
 
 def _str(value: object) -> str:
@@ -130,10 +135,33 @@ class _Builder:
 
     def __init__(self, resume_text: str):
         self.resume_text = resume_text
+        self.flat = _str(resume_text)  # line wraps folded, so a wrapped name still matches
         self.used_ids: set[str] = set()
         self.bullets_dropped = 0
         self.skills_dropped = 0
+        self.entries_dropped = 0
+        self.fields_dropped = 0
         self.skills: list[str] = []
+
+    def shown(self, text: str) -> bool:
+        """True if the PDF text shows `text` as written (whole words, any case)."""
+        return _names(self.flat, text) and not has_contact(text)
+
+    def entry(self, item: dict, required: tuple[str, ...], optional: tuple[str, ...]) -> dict | None:
+        """The item's fields that the PDF text shows. None (counted) if a required one isn't."""
+        fields = {k: _str(item.get(k)) for k in required + optional}
+        kept = {k: v for k, v in fields.items() if v and self.shown(v)}
+        if any(k not in kept for k in required):
+            self.entries_dropped += 1
+            return None
+        self.fields_dropped += sum(1 for k, v in fields.items() if v and k not in kept)
+        return kept
+
+    def lines(self, value: object) -> list[str]:
+        out = [s for s in (_str(x) for x in _list(value)) if s]
+        kept = [s for s in out if self.shown(s)]
+        self.fields_dropped += len(out) - len(kept)
+        return kept
 
     def skill_list(self, value: object) -> list[str]:
         out: list[str] = []
@@ -179,45 +207,28 @@ class _Builder:
 
 
 def build_draft_data(reply: dict, resume_text: str) -> tuple[dict, DraftReport]:
-    """The model's reply as master-resume data, with unsupported items dropped."""
+    """The model's reply as master-resume data, with items the PDF text doesn't show dropped."""
     b = _Builder(resume_text)
     skills = b.skill_list(reply.get("skills"))
+    sections = ("experience", "projects", "education")
+    items = {k: [i for i in _list(reply.get(k)) if isinstance(i, dict)] for k in sections}
     experience = []
-    for item in _list(reply.get("experience")):
-        if not isinstance(item, dict):
-            continue
-        employer = _str(item.get("employer"))
-        entry = {
-            "employer": employer,
-            "title": _str(item.get("title")),
-            "location": _str(item.get("location")),
-            "start": _str(item.get("start")),
-            "end": _str(item.get("end")),
-            "bullets": b.bullets(item.get("bullets"), employer),
-        }
-        experience.append({k: v for k, v in entry.items() if v or k in ("employer", "title", "start", "bullets")})
+    for item in items["experience"]:
+        if (fields := b.entry(item, ("employer", "title", "start"), ("location", "end"))) is not None:
+            experience.append({**fields, "bullets": b.bullets(item.get("bullets"), fields["employer"])})
     projects = []
-    for item in _list(reply.get("projects")):
-        if not isinstance(item, dict):
-            continue
-        name = _str(item.get("name"))
-        entry = {"name": name, "start": _str(item.get("start")), "end": _str(item.get("end")),
-                 "bullets": b.bullets(item.get("bullets"), name)}
-        projects.append({k: v for k, v in entry.items() if v or k in ("name", "bullets")})
+    for item in items["projects"]:
+        if (fields := b.entry(item, ("name",), ("start", "end"))) is not None:
+            projects.append({**fields, "bullets": b.bullets(item.get("bullets"), fields["name"])})
     education = []
-    for item in _list(reply.get("education")):
-        if not isinstance(item, dict):
-            continue
-        entry = {
-            "school": _str(item.get("school")),
-            "degree": _str(item.get("degree")),
-            "start": _str(item.get("start")),
-            "end": _str(item.get("end")),
-            "details": [d for d in (_str(x) for x in _list(item.get("details"))) if d and not has_contact(d)],
-        }
-        education.append({k: v for k, v in entry.items() if v or k in ("school", "degree")})
+    for item in items["education"]:
+        if (fields := b.entry(item, ("school", "degree"), ("start", "end"))) is not None:
+            if details := b.lines(item.get("details")):
+                fields["details"] = details
+            education.append(fields)
     data = {"experience": experience, "projects": projects, "skills": skills, "education": education}
-    return data, DraftReport(bullets_dropped=b.bullets_dropped, skills_dropped=b.skills_dropped)
+    report = DraftReport(b.bullets_dropped, b.skills_dropped, b.entries_dropped, b.fields_dropped)
+    return data, report
 
 
 def parse_draft(text: str, resume_text: str) -> tuple[Master, DraftReport] | None:
