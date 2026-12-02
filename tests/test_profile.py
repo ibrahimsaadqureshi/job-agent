@@ -113,3 +113,18 @@ def test_profile_command_without_a_profile_fails_cleanly(monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_settings", lambda: Settings())
     assert cli.main(["profile"]) == 2
     assert "error:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["mail me at sam@example.com", "see https://x.test/a", "github.com/someone", "+92 300 1234567"],
+)
+def test_has_contact_finds_contact_details(text):
+    assert profile_mod.has_contact(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["Built APIs in Node.js and Socket.io", "Cut costs by 40% in 2023 - 2024", "Served 1,200,000 users"]
+)
+def test_has_contact_leaves_ordinary_text(text):
+    assert not profile_mod.has_contact(text)

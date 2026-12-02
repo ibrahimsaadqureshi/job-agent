@@ -57,6 +57,15 @@ def _looks_like_name(line: str) -> bool:
     return all(re.fullmatch(r"[A-Za-z][A-Za-z.'-]*", w) for w in words)
 
 
+def has_contact(text: str) -> bool:
+    """True if the text holds an email address, a link, a bare domain or a phone number."""
+    if _EMAIL.search(text) or _URL.search(text):
+        return True
+    if any(m.group(0).lower() not in _TECH_NAMES for m in _DOMAIN.finditer(text)):
+        return True
+    return any(sum(ch.isdigit() for ch in m.group(0)) >= 9 for m in _PHONE.finditer(text))
+
+
 def strip_contacts(text: str, *, strip_name: bool = True) -> str:
     """Remove contact details from resume text.
 
