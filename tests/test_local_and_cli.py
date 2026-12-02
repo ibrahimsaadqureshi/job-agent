@@ -215,3 +215,78 @@ def test_cli_dry_run_prints_scores_reasons_and_drafts(isolated_state, capsys, mo
     assert "draft for Junior React Developer 1" in out
     assert "draft for Junior React Developer 2" not in out  # 40 is under the threshold
     assert sum(len(b) for b in scorer.scored_batches) == 3  # default limit (200) leaves all 3
+
+
+# --- sync -------------------------------------------------------------------------------
+
+SYNC = dict(google_service_account_json="{}", sheet_id="sheet123", slack_bot_token="xoxb-1", slack_channel_id="C1")
+
+
+@pytest.fixture
+def sync_env(isolated_state, monkeypatch):
+    """`sync` with the Sheet and Slack faked: one recent job message with a ✅ on it."""
+    from datetime import datetime, timezone
+
+    from fakes import FakeReactions, MemorySheet
+
+    today = datetime.now(timezone.utc).date().isoformat()
+    env = type("Env", (), {})()
+    env.sheet = MemorySheet([{"id": "job1", "date": today, "slack_ts": "1.0", "status": "new", "title": "Secret role"}])
+    env.reader = FakeReactions({"1.0": ["white_check_mark"]})
+    env.read_only = []
+    monkeypatch.setattr(cli, "load_settings", lambda: cli.Settings(**SYNC))
+
+    def build_sheet(settings, read_only=False):
+        env.read_only.append(read_only)
+        return env.sheet
+
+    monkeypatch.setattr(cli, "build_sheet", build_sheet)
+    monkeypatch.setattr(cli, "build_reaction_reader", lambda settings: env.reader)
+    return env
+
+
+def test_sync_writes_the_status_and_prints_counts_only(sync_env, capsys):
+    assert cli.main(["sync"]) == 0
+    out = capsys.readouterr().out
+    assert sync_env.sheet.row("job1")["status"] == "applied" and sync_env.read_only == [False]
+    assert "mode=production rows=1 checked=1 read_failed=0 changed=1 status_changed=1 written=1" in out
+    assert "Secret role" not in out and "job1" not in out
+
+
+def test_sync_dry_run_reads_with_a_read_only_sheet_and_writes_nothing(sync_env, capsys):
+    assert cli.main(["sync", "--dry-run"]) == 0
+    assert sync_env.sheet.batches == [] and sync_env.read_only == [True]
+    assert "mode=dry-run rows=1 checked=1 read_failed=0 changed=1 status_changed=1 written=0" in capsys.readouterr().out
+
+
+def test_sync_is_skipped_when_the_flag_is_off(sync_env, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "load_settings", lambda: cli.Settings(**SYNC, reaction_sync=False))
+    assert cli.main(["sync"]) == 0
+    assert sync_env.reader.read == [] and "off" in capsys.readouterr().out
+
+
+def test_sync_explains_missing_settings(isolated_state, capsys):
+    assert cli.main(["sync"]) == 2
+    err = capsys.readouterr().err
+    for name in ("GOOGLE_SERVICE_ACCOUNT_JSON", "SHEET_ID", "SLACK_BOT_TOKEN", "SLACK_CHANNEL_ID"):
+        assert name in err
+
+
+def test_a_failed_sync_exits_nonzero_with_the_error_type_only(sync_env, capsys):
+    sync_env.sheet.fail_update = True
+    assert cli.main(["sync"]) == 1
+    err = capsys.readouterr().err
+    assert "sync failed (RuntimeError)" in err and "sheet down" not in err
+
+
+def test_sync_pieces_and_the_legend_follow_the_flag():
+    from jobagent.sheet import SheetTracker
+    from jobagent.slack_bot import SlackBotNotifier
+
+    good = '{"type": "service_account", "private_key": "k"}'
+    assert isinstance(cli.build_sheet(cli.Settings(sheet_id="x", google_service_account_json=good), read_only=True), SheetTracker)
+    assert isinstance(cli.build_reaction_reader(cli.Settings(**SYNC)), SlackBotNotifier)
+    with pytest.raises(cli.SetupError, match="SLACK_CHANNEL_ID"):
+        cli.build_reaction_reader(cli.Settings(slack_bot_token="xoxb-1"))
+    assert cli.build_notifier(cli.Settings(**SYNC), "production")._legend is True
+    assert cli.build_notifier(cli.Settings(**SYNC, reaction_sync=False), "production")._legend is False
